@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "purpose": "medical",
+  "place": "infirmary",
+  "tags": [
+    "medical"
+  ],
+  "allowSick": true,
+  "durationTicks": [
+    400,
+    800
+  ]
+}

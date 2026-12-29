@@ -23,7 +23,41 @@ public final class LifeClient {
 
     public static void view(LifePayloads.View view) {
         teen_pro_YT_view = view;
-        if (Minecraft.getInstance().screen instanceof LifeScreen screen) screen.received(view);
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.screen instanceof LifeScreen screen) screen.received(view);
+        else if (view.open() && minecraft.player != null) minecraft.setScreen(new LifeScreen(view.colony(), null));
+    }
+
+    public static void card(UUID lifeId) {
+        if (lifeId != null) teen_pro_YT_sender.accept(new LifePayloads.CardRequest(lifeId));
+    }
+
+    public static void action(int kind, int entityId, UUID colony) {
+        teen_pro_YT_sender.accept(new LifePayloads.Action(kind, entityId, colony));
+    }
+
+    static void card(LifePayloads.Card card) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) return;
+        Screen back = minecraft.screen instanceof LifeScreen || minecraft.screen instanceof BuildingScreen ? minecraft.screen
+                : minecraft.screen instanceof CitizenScreen citizen ? citizen.back() : null;
+        minecraft.setScreen(new CitizenScreen(card, back));
+    }
+
+    public static void building(long pos, String id) {
+        teen_pro_YT_sender.accept(new LifePayloads.BuildingAction(pos, id));
+    }
+
+    static void building(LifePayloads.Building building) {
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft.player == null) return;
+        if (DeskScreen.accepts(building)) {
+            if (minecraft.screen instanceof DeskScreen desk && desk.matches(building)) desk.receive(building);
+            else minecraft.setScreen(new DeskScreen(building));
+            return;
+        }
+        if (minecraft.screen instanceof BuildingScreen screen && screen.pos() == building.pos()) screen.received(building);
+        else minecraft.setScreen(new BuildingScreen(building));
     }
 
     public static LifePayloads.View view() { return teen_pro_YT_view; }
@@ -45,5 +79,7 @@ public final class LifeClient {
         if (payload instanceof LifePayloads.Outfit outfit) ResidentVisuals.outfit(outfit.entityId(), outfit.outfit());
         else if (payload instanceof LifePayloads.Speech speech) ResidentVisuals.speech(speech.entityId(), speech.spec());
         else if (payload instanceof LifePayloads.View view) view(view);
+        else if (payload instanceof LifePayloads.Card card) card(card);
+        else if (payload instanceof LifePayloads.Building building) building(building);
     }
 }

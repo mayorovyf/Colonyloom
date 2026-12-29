@@ -1,5 +1,6 @@
 package colonyloom.gameplay.life;
 
+import colonyloom.core.colony.WorldPosition;
 import colonyloom.core.life.RichText;
 import colonyloom.core.life.content.ActivityDefinition;
 import colonyloom.core.life.content.DiseaseDefinition;
@@ -30,6 +31,7 @@ public final class LifeController {
     static final long teen_pro_YT_COLONY_INTERVAL = 600;
     static final double teen_pro_YT_CONCEPTION_RANGE = 6;
     static final double teen_pro_YT_CARE_RANGE = 4;
+    static final double teen_pro_YT_INFIRMARY_RANGE = 10;
     static final int teen_pro_YT_PRUNE_PER_PASS = 8;
 
     private final LifeRegistry teen_pro_YT_life;
@@ -97,8 +99,12 @@ public final class LifeController {
     }
 
     public LifeState found(Body body) {
+        return found(body, null);
+    }
+
+    public LifeState found(Body body, colonyloom.core.life.content.Sex requested) {
         if (teen_pro_YT_life.knows(body.lifeId())) return null;
-        LifeState state = Founder.create(teen_pro_YT_life.content(), teen_pro_YT_life.settings(), body);
+        LifeState state = Founder.create(teen_pro_YT_life.content(), teen_pro_YT_life.settings(), body, requested);
         teen_pro_YT_life.add(state, body.lifeId());
         if (!body.alive()) teen_pro_YT_life.died(state.citizenId());
         teen_pro_YT_port.display(state.citizenId());
@@ -222,7 +228,10 @@ public final class LifeController {
     }
 
     private void completed(LifeState state, Activity activity, ActivityDefinition definition) {
-        if (activity.partner() == null) return;
+        if (activity.partner() == null) {
+            if (definition.purpose() == ActivityDefinition.Purpose.MEDICAL && definition.place() == ActivityDefinition.Place.INFIRMARY) selfCare(state);
+            return;
+        }
         if (LifeIds.teen_pro_YT_TEND_PATIENT.equals(definition.id())) care(activity.partner(), state.citizenId());
         else if (definition.purpose() == ActivityDefinition.Purpose.MEDICAL) care(state.citizenId(), activity.partner());
     }
@@ -233,7 +242,20 @@ public final class LifeController {
         LifeState patient = teen_pro_YT_life.state(patientId);
         if (healer == null || patient == null || patientBody == null || healerBody == null || !patientBody.present() || !healerBody.present()) return;
         if (LifeRules.distance(patientBody.position(), healerBody.position()) > teen_pro_YT_CARE_RANGE) return;
-        teen_pro_YT_health.tend(new Resident(patient, patientBody), healer);
+        teen_pro_YT_health.tend(new Resident(patient, patientBody), healer, infirmary(patient.colonyId(), patientBody.position()));
+    }
+
+    void selfCare(LifeState patient) {
+        Body body = teen_pro_YT_port.body(patient.citizenId());
+        if (body == null || !body.present() || !infirmary(patient.colonyId(), body.position())) return;
+        teen_pro_YT_health.tend(new Resident(patient, body), null, true);
+    }
+
+    boolean infirmary(UUID colonyId, WorldPosition position) {
+        for (WorldPosition spot : teen_pro_YT_port.places(colonyId, ActivityDefinition.Place.INFIRMARY)) {
+            if (LifeRules.distance(spot, position) <= teen_pro_YT_INFIRMARY_RANGE) return true;
+        }
+        return false;
     }
 
     public void died(UUID lifeId, String cause) {

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/town_hall"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/town_hall",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/town_hall",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/town_hall",
+      "y": 270
+    }
+  }
+}

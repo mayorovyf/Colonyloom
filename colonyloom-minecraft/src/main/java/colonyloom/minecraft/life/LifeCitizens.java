@@ -13,14 +13,14 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.phys.Vec3;
 
-final class LifeCitizens {
+public final class LifeCitizens {
     static final Pattern teen_pro_YT_CREATED = Pattern.compile("citizen=([0-9a-fA-F-]{36})");
 
-    record Result(UUID citizenId, String failure) {}
+    public record Result(UUID citizenId, String failure) {}
 
     private LifeCitizens() {}
 
-    static Result create(MinecraftServer server, ServerLevel level, UUID colonyId, BlockPos pos) {
+    public static List<String> run(MinecraftServer server, CommandSourceStack base, String command) {
         List<String> lines = new ArrayList<>();
         CommandSource capture = new CommandSource() {
             @Override public void sendSystemMessage(Component message) { if (lines.size() < 16) lines.add(message.getString()); }
@@ -28,9 +28,13 @@ final class LifeCitizens {
             @Override public boolean acceptsFailure() { return true; }
             @Override public boolean shouldInformAdmins() { return false; }
         };
-        CommandSourceStack source = server.createCommandSourceStack().withSource(capture).withLevel(level)
-                .withPosition(Vec3.atBottomCenterOf(pos)).withPermission(4);
-        server.getCommands().performPrefixedCommand(source, "colonyloom citizen create " + colonyId + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
+        server.getCommands().performPrefixedCommand(base.withSource(capture), command);
+        return lines;
+    }
+
+    public static Result create(MinecraftServer server, ServerLevel level, UUID colonyId, BlockPos pos) {
+        CommandSourceStack source = server.createCommandSourceStack().withLevel(level).withPosition(Vec3.atBottomCenterOf(pos)).withPermission(4);
+        List<String> lines = run(server, source, "colonyloom citizen create " + colonyId + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ());
         for (String line : lines) {
             Matcher matcher = teen_pro_YT_CREATED.matcher(line);
             if (matcher.find()) {

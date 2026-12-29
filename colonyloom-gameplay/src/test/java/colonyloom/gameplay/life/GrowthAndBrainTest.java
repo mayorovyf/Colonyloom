@@ -205,4 +205,101 @@ final class GrowthAndBrainTest {
             assertNotEquals("colonyloom:stargaze", choice == null ? null : choice.id(), "nobody stargazes in the rain");
         }
     }
+
+    @Test void aResidentWithAJobWorksThroughTheDay() {
+        var kit = new LifeTestKit(9);
+        var sources = LifeFixtures.minimal();
+        sources.add(LifeFixtures.source(colonyloom.core.life.content.LifeContent.Kind.ACTIVITIES, LifeIds.teen_pro_YT_WORK_SITE,
+                "{\"schemaVersion\":1,\"purpose\":\"work\",\"place\":\"here\",\"animation\":\"swing\",\"schedule\":[\"work\"],\"durationTicks\":[1200,2400]}"));
+        kit.teen_pro_YT_life.content(colonyloom.core.life.content.LifeContent.load(sources));
+        var brain = new Brain(kit.teen_pro_YT_life, kit.teen_pro_YT_port, kit.teen_pro_YT_random);
+        Resident mason = kit.add(10, Sex.MALE, 30, 5, 5), idler = kit.add(11, Sex.FEMALE, 30, 6, 5);
+        List<Resident> colony = List.of(mason, idler);
+        WorldPosition site = LifeTestKit.pos(12, 9);
+        kit.teen_pro_YT_port.teen_pro_YT_jobs.put(mason.life().citizenId(), site);
+        kit.teen_pro_YT_port.teen_pro_YT_dayTime = at(9);
+        brain.update(mason, 100, colony);
+        brain.update(idler, 100, colony);
+        var work = mason.life().activity();
+        assertNotNull(work, "a job starts at once in working hours");
+        assertEquals(LifeIds.teen_pro_YT_WORK_SITE, work.activityId());
+        assertEquals(site, work.target());
+        assertNull(idler.life().activity(), "nobody works without a job");
+        work.arrive();
+        brain.update(mason, 100, colony);
+        assertSame(work, mason.life().activity(), "the work goes on");
+        WorldPosition next = LifeTestKit.pos(20, 20);
+        kit.teen_pro_YT_port.teen_pro_YT_jobs.put(mason.life().citizenId(), next);
+        brain.update(mason, 100, colony);
+        assertNotSame(work, mason.life().activity(), "a new site replaces the old one");
+        brain.update(mason, 100, colony);
+        assertEquals(next, mason.life().activity().target());
+        kit.teen_pro_YT_port.teen_pro_YT_dayTime = at(19);
+        brain.update(mason, 100, colony);
+        var evening = mason.life().activity();
+        assertTrue(evening == null || !LifeIds.teen_pro_YT_WORK_SITE.equals(evening.activityId()), "work stops in the evening");
+        kit.teen_pro_YT_port.teen_pro_YT_dayTime = at(9);
+        mason.life().activity(null);
+        kit.teen_pro_YT_port.teen_pro_YT_jobs.put(mason.life().citizenId(), new WorldPosition(LifeTestKit.pos(0, 0).dimension(), 9_000, 64, 9_000));
+        brain.update(mason, 100, colony);
+        var far = mason.life().activity();
+        assertTrue(far == null || !LifeIds.teen_pro_YT_WORK_SITE.equals(far.activityId()), "no work outside the colony");
+        kit.teen_pro_YT_port.teen_pro_YT_jobs.remove(mason.life().citizenId());
+    }
+
+    @Test void eachTradeWorksUnderItsOwnActivity() {
+        var kit = new LifeTestKit(10);
+        var sources = LifeFixtures.minimal();
+        String work = "{\"schemaVersion\":1,\"purpose\":\"work\",\"place\":\"here\",\"animation\":\"swing\",\"schedule\":[\"work\"],\"durationTicks\":[2400,4800]}";
+        sources.add(LifeFixtures.source(colonyloom.core.life.content.LifeContent.Kind.ACTIVITIES, LifeIds.teen_pro_YT_WORK_FARM, work));
+        sources.add(LifeFixtures.source(colonyloom.core.life.content.LifeContent.Kind.ACTIVITIES, LifeIds.teen_pro_YT_WORK_WOOD, work));
+        kit.teen_pro_YT_life.content(colonyloom.core.life.content.LifeContent.load(sources));
+        var brain = new Brain(kit.teen_pro_YT_life, kit.teen_pro_YT_port, kit.teen_pro_YT_random);
+        Resident farmer = kit.add(12, Sex.FEMALE, 28, 5, 5);
+        List<Resident> colony = List.of(farmer);
+        WorldPosition farm = LifeTestKit.pos(14, 6);
+        kit.teen_pro_YT_port.teen_pro_YT_jobs.put(farmer.life().citizenId(), farm);
+        kit.teen_pro_YT_port.teen_pro_YT_jobActivity = LifeIds.teen_pro_YT_WORK_FARM;
+        kit.teen_pro_YT_port.teen_pro_YT_dayTime = at(10);
+        brain.update(farmer, 100, colony);
+        var field = farmer.life().activity();
+        assertNotNull(field, "the farmer goes to the farm");
+        assertEquals(LifeIds.teen_pro_YT_WORK_FARM, field.activityId());
+        assertEquals(farm, field.target());
+        field.arrive();
+        brain.update(farmer, 100, colony);
+        assertSame(field, farmer.life().activity(), "the same job keeps the same work going");
+        kit.teen_pro_YT_port.teen_pro_YT_jobActivity = LifeIds.teen_pro_YT_WORK_WOOD;
+        brain.update(farmer, 100, colony);
+        brain.update(farmer, 100, colony);
+        assertEquals(LifeIds.teen_pro_YT_WORK_WOOD, farmer.life().activity().activityId(), "a new trade replaces the old work at the same place");
+        farmer.life().activity(null);
+        kit.teen_pro_YT_port.teen_pro_YT_jobActivity = "colonyloom:sleep";
+        brain.update(farmer, 100, colony);
+        var odd = farmer.life().activity();
+        assertTrue(odd == null || !"colonyloom:sleep".equals(odd.activityId()) || odd.target() != farm, "a job must name a work activity");
+        kit.teen_pro_YT_port.teen_pro_YT_jobActivity = "colonyloom:no_such_work";
+        farmer.life().activity(null);
+        brain.update(farmer, 100, colony);
+        var unknown = farmer.life().activity();
+        assertTrue(unknown == null || !farm.equals(unknown.target()), "an unknown activity is not work");
+    }
+
+    @Test void theInfirmaryIsAPlaceTheSickCanWalkTo() {
+        var kit = new LifeTestKit(8);
+        var brain = new Brain(kit.teen_pro_YT_life, kit.teen_pro_YT_port, kit.teen_pro_YT_random);
+        Resident eva = kit.add(10, Sex.FEMALE, 30, 5, 5);
+        var sources = LifeFixtures.minimal();
+        sources.add(LifeFixtures.source(colonyloom.core.life.content.LifeContent.Kind.ACTIVITIES, "colonyloom:visit_infirmary",
+                "{\"schemaVersion\":1,\"purpose\":\"medical\",\"place\":\"infirmary\",\"tags\":[\"medical\"],\"allowSick\":true,\"durationTicks\":[400,800]}"));
+        var visit = colonyloom.core.life.content.LifeContent.load(sources).activity("colonyloom:visit_infirmary");
+        assertEquals(colonyloom.core.life.content.ActivityDefinition.Place.INFIRMARY, visit.place());
+        assertNull(brain.resolve(eva, visit, List.of(eva)), "no infirmary, nowhere to go");
+        WorldPosition ward = LifeTestKit.pos(9, 9);
+        kit.teen_pro_YT_port.teen_pro_YT_places.put(colonyloom.core.life.content.ActivityDefinition.Place.INFIRMARY, List.of(ward));
+        var target = brain.resolve(eva, visit, List.of(eva));
+        assertNotNull(target);
+        assertEquals(ward, target.position());
+        assertNull(target.partner());
+    }
 }

@@ -28,4 +28,5 @@ public interface LifePort {
     default boolean kill(UUID lifeId, String causeSpec) { return false; }
     default boolean birth(UUID motherId) { return false; }
     default void display(UUID lifeId) {}
+    default Job job(UUID lifeId) { return null; }
 }

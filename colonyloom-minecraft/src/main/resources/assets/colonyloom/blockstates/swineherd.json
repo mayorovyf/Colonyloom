@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/swineherd"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/swineherd",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/swineherd",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/swineherd",
+      "y": 270
+    }
+  }
+}

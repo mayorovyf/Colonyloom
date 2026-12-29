@@ -18,8 +18,13 @@ public final class Founder {
     private Founder() {}
 
     public static LifeState create(LifeContent content, LifeSettings settings, Body body) {
+        return create(content, settings, body, null);
+    }
+
+    public static LifeState create(LifeContent content, LifeSettings settings, Body body, colonyloom.core.life.content.Sex requested) {
         SplittableRandom random = new SplittableRandom(seed(body.lifeId()));
         Sex sex = random.nextBoolean() ? Sex.MALE : Sex.FEMALE;
+        if (requested != null) sex = requested;
         int years = 18 + (int) Math.floor(random.nextDouble() * random.nextDouble() * 38);
         long ageTicks = years * settings.ticksPerYear() + (long) Math.floor(random.nextDouble() * settings.ticksPerYear());
         NamePool pool = content.names(settings.names());

@@ -80,7 +80,12 @@ final class LifeCommands {
         life.then(Commands.literal("age").requires(source -> source.hasPermission(2)).then(Commands.argument("resident", UuidArgument.uuid())
                 .then(Commands.argument("years", IntegerArgumentType.integer(0, 150)).executes(ctx -> run(ctx, service ->
                         age(service, UuidArgument.getUuid(ctx, "resident"), IntegerArgumentType.getInteger(ctx, "years")))))));
-        dispatcher.register(Commands.literal("colonyloom").then(life));
+        var squad = Commands.literal("squad");
+        for (String order : java.util.List.of("follow","hold","advance","retreat")) {
+            squad.then(Commands.literal(order).executes(ctx -> run(ctx, service ->
+                    service.campaign().field(service,ctx.getSource().getPlayerOrException(),order))));
+        }
+        dispatcher.register(Commands.literal("colonyloom").then(life).then(squad));
     }
 
     private static int run(CommandContext<CommandSourceStack> ctx, Action action) {

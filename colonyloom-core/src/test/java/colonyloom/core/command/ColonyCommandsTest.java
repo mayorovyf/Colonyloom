@@ -40,6 +40,28 @@ final class ColonyCommandsTest {
         runtime.bindings().observe(citizen.citizenId(), citizen.entityId(), citizen.bindingEpoch());
         return citizen;
     }
+    @Test void oneVillageCheckCoversCommandsAndTransfers() {
+        var runtime=runtime();
+        var checks=new ColonyCommands.PhysicalChecks() {
+            public void validateOwnership(UUID id) {
+                if (runtime.registry().hasVillage(id)) throw new IllegalStateException("ONE_VILLAGE_PER_PLAYER");
+            }
+            public void validateTerritory(Territory territory) {}
+            public void validateCitizenPosition(ColonyRuntime colony,WorldPosition pos) {}
+            public void validateRecovery(ColonyRuntime c,List<CitizenRecord> citizens,List<BindingRegistry.Observation> observations) {}
+        };
+        var first=new ColonyCommands.CommandContext(owner,true,checks);
+        UUID secondId=UUID.randomUUID();
+        var second=new ColonyCommands.CommandContext(secondId,false,checks);
+        var a=runtime.commands().createColony(first,UUID.randomUUID(),"A",new Territory("minecraft:overworld",0,0,31,31));
+        var elsewhere=new Territory("minecraft:the_nether",0,0,31,31);
+        assertThrows(IllegalStateException.class,()->runtime.commands().createColony(first,UUID.randomUUID(),"B",elsewhere));
+        runtime.commands().createColony(second,UUID.randomUUID(),"B",elsewhere);
+        assertThrows(IllegalStateException.class,()->runtime.commands().setOwner(first,a.colonyId(),secondId));
+        assertEquals(owner,runtime.registry().colony(a.colonyId()).ownerId());
+        assertEquals(2,runtime.registry().colonies().size());
+    }
+
     @Test void historyOverflowIsScopedAndRetiredIdentitiesStayDurable() {
         var runtime=runtime();var first=colony(runtime,0);var second=colony(runtime,64);
         var resident=citizen(runtime,first);var independent=citizen(runtime,second);

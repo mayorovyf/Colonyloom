@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/courier_hut"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/courier_hut",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/courier_hut",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/courier_hut",
+      "y": 270
+    }
+  }
+}

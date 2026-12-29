@@ -80,6 +80,7 @@ public final class Brain {
                 current.advance(elapsed);
                 if (current.finished()) { complete(state, current, definition); current = null; }
                 else if (!current.performing() && current.travel() > teen_pro_YT_TRAVEL_LIMIT || interrupts(resident, definition)) { cancel(state); current = null; }
+                else if (definition.purpose() == Purpose.WORK && !same(current, teen_pro_YT_port.job(state.citizenId()))) { cancel(state); current = null; }
             }
         }
         if (current != null || resident.body().busy()) {
@@ -93,6 +94,7 @@ public final class Brain {
         boolean idle = false;
         if (next == null) {
             if (block == Block.WORK && state.stage(ticksPerYear()).mayWork()) {
+                if (!HealthEngine.needsCare(state) && work(resident)) return;
                 state.idleTicks(state.idleTicks() + elapsed);
                 if (state.idleTicks() < teen_pro_YT_IDLE_BEFORE_ACTIVITY) return;
                 idle = true;
@@ -100,6 +102,23 @@ public final class Brain {
             next = choose(resident, block, dayTime, teen_pro_YT_port.raining(here), colony, idle);
         }
         if (next != null) start(resident, next, colony, idle);
+    }
+
+    private static boolean same(Activity activity, Job job) {
+        return job != null && activity.activityId().equals(job.activityId()) && activity.target().equals(job.target());
+    }
+
+    boolean work(Resident resident) {
+        LifeState state = resident.life();
+        Job job = teen_pro_YT_port.job(state.citizenId());
+        ActivityDefinition activity = job == null ? null : content().activity(job.activityId());
+        if (activity == null || activity.purpose() != Purpose.WORK) return false;
+        Territory territory = teen_pro_YT_port.territory(state.colonyId());
+        if (territory == null || !territory.contains(job.target())) return false;
+        state.activity(new Activity(activity.id(), job.target(), null, LifeRules.between(teen_pro_YT_random, activity.minDuration(), activity.maxDuration()), 0, false));
+        state.idleTicks(0);
+        life().changed(state.citizenId());
+        return true;
     }
 
     ActivityDefinition mandatory(Resident resident) {
@@ -246,7 +265,7 @@ public final class Brain {
                 yield healer == null || !territory.contains(healer.body().position()) ? null : new Target(healer.body().position(), healer.life().citizenId());
             }
             case CROWD -> person(resident, colony, other -> true, territory);
-            case VIEW, FLOWERS, WATER, FIRE, BELL, BOOKS, MUSIC, BED, TREES -> {
+            case VIEW, FLOWERS, WATER, FIRE, BELL, BOOKS, MUSIC, BED, TREES, INFIRMARY -> {
                 if (place == Place.BED && activity.purpose() == Purpose.SLEEP) {
                     Target shared = besidePartner(state, colony, territory);
                     if (shared != null) yield shared;

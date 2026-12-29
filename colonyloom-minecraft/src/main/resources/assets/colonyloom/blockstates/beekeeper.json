@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/beekeeper"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/beekeeper",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/beekeeper",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/beekeeper",
+      "y": 270
+    }
+  }
+}

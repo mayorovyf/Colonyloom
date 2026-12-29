@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/tavern"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/tavern",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/tavern",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/tavern",
+      "y": 270
+    }
+  }
+}

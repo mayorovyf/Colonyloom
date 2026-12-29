@@ -70,6 +70,51 @@ final class LifeCatalogTest {
         assertFalse(Files.exists(teen_pro_YT_RESOURCES.resolve("data/colonyloom/colonyloom/professions/doctor.json")));
     }
 
+    @Test void theDoctorProfessionLivesInOurOwnNamespace() throws IOException {
+        String[] id = LifeIds.teen_pro_YT_DOCTOR.split(":");
+        assertEquals("teen_pro_yt", id[0]);
+        Path file = teen_pro_YT_RESOURCES.resolve("data/" + id[0] + "/colonyloom/professions/" + id[1] + ".json");
+        assertTrue(Files.exists(file), "the base mod reads professions from every namespace");
+        Map<String, Object> json = Json.parseObject(Files.readString(file, StandardCharsets.UTF_8));
+        assertEquals(Set.of("schemaVersion", "version", "allowedWorkTypes", "equipment"), json.keySet());
+        assertEquals(List.of(), json.get("allowedWorkTypes"), "a doctor takes no base mod work and stays free to heal");
+    }
+
+    @Test void everyBuildingMaterialShipsItsItemTag() throws IOException {
+        for (colonyloom.core.life.structure.BuildMaterial material : colonyloom.core.life.structure.BuildMaterial.values()) {
+            if (material == colonyloom.core.life.structure.BuildMaterial.CLEAR) continue;
+            Path tag = teen_pro_YT_RESOURCES.resolve("data/colonyloom/tags/item/structure/" + material.id() + ".json");
+            assertTrue(Files.exists(tag), tag.toString());
+            List<?> values = (List<?>) Json.parseObject(Files.readString(tag, StandardCharsets.UTF_8)).get("values");
+            assertFalse(values.isEmpty(), material.id() + " accepts at least one item");
+        }
+        for (String part : List.of("construction_tape_post", "construction_tape_side"))
+            assertTrue(Files.exists(teen_pro_YT_RESOURCES.resolve("assets/colonyloom/models/block/" + part + ".json")), part);
+        assertTrue(Files.exists(teen_pro_YT_RESOURCES.resolve("assets/colonyloom/blockstates/construction_tape.json")));
+    }
+
+    @Test void everyColonyBlockShipsItsModelTextureLootAndRecipe() throws IOException {
+        assertEquals(53, colonyloom.core.life.structure.BuildDesigns.teen_pro_YT_IDS.size());
+        for (String name : colonyloom.core.life.structure.BuildDesigns.teen_pro_YT_IDS) {
+            for (String path : List.of("assets/colonyloom/blockstates/" + name + ".json", "assets/colonyloom/models/block/" + name + ".json", "assets/colonyloom/models/item/" + name + ".json",
+                    "assets/colonyloom/textures/block/" + name + ".png", "data/colonyloom/loot_table/blocks/" + name + ".json", "data/colonyloom/recipe/" + name + ".json")) {
+                assertTrue(Files.exists(teen_pro_YT_RESOURCES.resolve(path)), path);
+            }
+            Map<String, Object> model = Json.parseObject(Files.readString(teen_pro_YT_RESOURCES.resolve("assets/colonyloom/models/block/" + name + ".json"), StandardCharsets.UTF_8));
+            List<?> elements = (List<?>) model.get("elements");
+            assertTrue(elements.size() >= 8, name + " is a 3D model, not a plain cube");
+            for (Object raw : elements) {
+                Map<?, ?> element = (Map<?, ?>) raw;
+                for (String corner : List.of("from", "to")) {
+                    for (Object value : (List<?>) element.get(corner)) {
+                        double coordinate = ((Number) value).doubleValue();
+                        assertTrue(coordinate >= 0 && coordinate <= 16, name + " stays inside its block");
+                    }
+                }
+            }
+        }
+    }
+
     @Test void catalogLoadsAsOneContentSetWithAThousandDiseases() throws IOException {
         LifeContent content = catalog();
         assertTrue(content.usable());
@@ -159,3 +204,4 @@ final class LifeCatalogTest {
         return result;
     }
 }
+

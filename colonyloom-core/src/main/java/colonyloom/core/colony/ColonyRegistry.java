@@ -78,6 +78,10 @@ public final class ColonyRegistry {
     public long citizenViewCutoff() { requireOwner(); return citizenViewSequence; }
     public Long nextCitizenViewKey(Long after) { requireOwner(); return after == null ? citizenViewKeys.isEmpty() ? null : citizenViewKeys.firstKey() : citizenViewKeys.higherKey(after); }
     public CitizenRecord citizenAtViewKey(Long key) { requireOwner(); return citizens.get(citizenViewKeys.get(key)); }
+    public boolean hasVillage(UUID player) {
+        requireOwner();
+        return colonies.values().stream().anyMatch(c -> c.ownerId().equals(player));
+    }
     public List<ColonyRuntime> colonies() { requireOwner(); return List.copyOf(colonies.values()); }
     public List<CitizenRecord> citizens() { requireOwner(); return List.copyOf(citizens.values()); }
     public List<BuildingRecord> buildings() { requireOwner(); return List.copyOf(buildings.values()); }
@@ -136,7 +140,7 @@ public final class ColonyRegistry {
     public void restore(RegistrySnapshot snapshot) {
         requireOwner();
         SimulationLimits limits = admission.limits();
-        if (snapshot.colonies().size() > 3 || snapshot.citizens().size() > 300 || snapshot.buildings().size() > 512 || snapshot.works().size() > 8192 || snapshot.targetClaims().size() > 512 || snapshot.tombstones().size() > 65536 || snapshot.observations().size() > BindingRegistry.MAX_OBSERVATIONS) throw new IllegalArgumentException("Snapshot exceeds bounded persistence envelope");
+        if (snapshot.colonies().size() > 24 || snapshot.citizens().size() > colonyloom.core.config.SimulationLimits.MAX_CITIZENS || snapshot.buildings().size() > 512 || snapshot.works().size() > 8192 || snapshot.targetClaims().size() > 512 || snapshot.tombstones().size() > 65536 || snapshot.observations().size() > BindingRegistry.MAX_OBSERVATIONS) throw new IllegalArgumentException("Snapshot exceeds bounded persistence envelope");
         var savedStock=snapshot.storage();
         if(savedStock.registrations().size()>colonyloom.core.storage.StorageRegistry.MAX_REGISTRATIONS
                 || savedStock.workshops().size()>colonyloom.core.storage.StorageRegistry.MAX_WORKSHOPS

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/fisherman"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/fisherman",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/fisherman",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/fisherman",
+      "y": 270
+    }
+  }
+}

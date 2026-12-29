@@ -467,6 +467,9 @@ final class IdentityPlatform {
         requireAvailable();
         UUID actor=source.getEntity() instanceof ServerPlayer player?player.getUUID():null;
         return new ColonyCommands.CommandContext(actor,source.hasPermission(2),new ColonyCommands.PhysicalChecks(){
+            public void validateOwnership(UUID playerId) {
+                if (bridge.core().registry().hasVillage(playerId)) throw new IllegalStateException("ONE_VILLAGE_PER_PLAYER");
+            }
             public void validateTerritory(Territory territory){
                 if(!(source.getEntity() instanceof ServerPlayer player))throw new SecurityException("Colony founding requires a real player");
                 if(source.getLevel()!=player.serverLevel())throw new SecurityException("Territory level differs from player level");

@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/concrete_mixer"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/concrete_mixer",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/concrete_mixer",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/concrete_mixer",
+      "y": 270
+    }
+  }
+}

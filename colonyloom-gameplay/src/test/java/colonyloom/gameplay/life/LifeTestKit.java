@@ -73,6 +73,8 @@ final class LifeTestKit {
         final Map<UUID, Set<EnvironmentFlag>> teen_pro_YT_environment = new HashMap<>();
         final Map<ActivityDefinition.Place, List<WorldPosition>> teen_pro_YT_places = new HashMap<>();
         final Map<UUID, Body> teen_pro_YT_bodies = new LinkedHashMap<>();
+        final Map<UUID, WorldPosition> teen_pro_YT_jobs = new HashMap<>();
+        String teen_pro_YT_jobActivity = colonyloom.core.life.content.LifeIds.teen_pro_YT_WORK_SITE;
         boolean teen_pro_YT_allowKill = true, teen_pro_YT_allowBirth = true, teen_pro_YT_raining;
         int teen_pro_YT_dayTime = 3_000;
         long teen_pro_YT_gameTime = 1_000;
@@ -92,6 +94,10 @@ final class LifeTestKit {
         @Override public void speak(UUID lifeId, String spec) { teen_pro_YT_spoken.add(spec); }
         @Override public void emote(UUID lifeId, Emote emote) { teen_pro_YT_emotes.add(emote); }
         @Override public boolean kill(UUID lifeId, String causeSpec) { if (teen_pro_YT_allowKill) teen_pro_YT_killed.add(lifeId); return teen_pro_YT_allowKill; }
+        @Override public Job job(UUID lifeId) {
+            WorldPosition target = teen_pro_YT_jobs.get(lifeId);
+            return target == null ? null : new Job(teen_pro_YT_jobActivity, target);
+        }
         @Override public boolean birth(UUID motherId) { if (teen_pro_YT_allowBirth) teen_pro_YT_births.add(motherId); return teen_pro_YT_allowBirth; }
     }
 }

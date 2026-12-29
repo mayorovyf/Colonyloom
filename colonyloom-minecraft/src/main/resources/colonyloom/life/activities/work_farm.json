@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "purpose": "work",
+  "place": "here",
+  "animation": "swing",
+  "schedule": [
+    "work"
+  ],
+  "durationTicks": [
+    2400,
+    4800
+  ],
+  "tags": [
+    "work"
+  ]
+}

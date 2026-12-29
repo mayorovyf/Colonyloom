@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/alchemist"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/alchemist",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/alchemist",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/alchemist",
+      "y": 270
+    }
+  }
+}

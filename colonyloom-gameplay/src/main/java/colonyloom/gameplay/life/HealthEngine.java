@@ -37,6 +37,8 @@ public final class HealthEngine {
     static final double teen_pro_YT_OUTBREAKS_PER_RESIDENT_DAY = 0.015;
     static final double teen_pro_YT_SYMPTOM_LINES_PER_DAY = 10;
     static final int teen_pro_YT_TRIGGER_SAMPLES = 2;
+    static final double teen_pro_YT_INFIRMARY_FACTOR = 1.25;
+    static final double teen_pro_YT_INFIRMARY_BONUS = 0.05;
 
     private final LifeRegistry teen_pro_YT_life;
     private final LifePort teen_pro_YT_port;
@@ -342,7 +344,12 @@ public final class HealthEngine {
     }
 
     public int tend(Resident patient, LifeState doctor) {
+        return tend(patient, doctor, false);
+    }
+
+    public int tend(Resident patient, LifeState doctor, boolean infirmary) {
         double quality = tendQuality(doctor);
+        if (infirmary) quality = Math.min(1, quality * teen_pro_YT_INFIRMARY_FACTOR + teen_pro_YT_INFIRMARY_BONUS);
         int tended = 0;
         for (Condition condition : patient.life().conditions()) {
             if (!condition.needsTending()) continue;

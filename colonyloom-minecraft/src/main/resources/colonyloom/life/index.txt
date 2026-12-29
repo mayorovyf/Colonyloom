@@ -40,6 +40,14 @@ activities/swim.json
 activities/tantrum.json
 activities/tend_patient.json
 activities/visit_family.json
+activities/visit_infirmary.json
+activities/work_craft.json
+activities/work_farm.json
+activities/work_fish.json
+activities/work_herd.json
+activities/work_post.json
+activities/work_site.json
+activities/work_wood.json
 activities/walk.json
 activities/warm_by_fire.json
 activities/wash_up.json

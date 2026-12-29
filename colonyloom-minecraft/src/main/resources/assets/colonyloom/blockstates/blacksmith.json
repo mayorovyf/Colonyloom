@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/blacksmith"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/blacksmith",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/blacksmith",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/blacksmith",
+      "y": 270
+    }
+  }
+}

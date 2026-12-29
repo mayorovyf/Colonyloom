@@ -4,6 +4,7 @@ import colonyloom.core.colony.Territory;
 import colonyloom.core.colony.WorldPosition;
 import colonyloom.core.life.content.ActivityDefinition;
 import colonyloom.core.life.content.ActivityDefinition.Place;
+import colonyloom.core.life.content.LifeIds;
 import colonyloom.core.life.state.LifeState;
 import colonyloom.core.life.state.Records.Activity;
 import colonyloom.gameplay.life.Body;
@@ -27,6 +28,9 @@ import net.minecraft.world.level.levelgen.Heightmap;
 final class LifeMotion {
     static final int teen_pro_YT_PATH_EVERY = 40;
     static final int teen_pro_YT_WANDER_EVERY = 80;
+    static final int teen_pro_YT_WORK_EVERY = 50;
+    static final double teen_pro_YT_WORK_REACH = 2.5D;
+    static final double teen_pro_YT_JOB_REACH = 1.4D;
     static final double teen_pro_YT_ARRIVAL = 1.8D;
     static final double teen_pro_YT_COMPANY = 3.0D;
     static final double teen_pro_YT_PARTNER_RANGE = 48.0D;
@@ -66,12 +70,33 @@ final class LifeMotion {
         engaged.teen_pro_YT_lookTicks = Math.max(engaged.teen_pro_YT_lookTicks, ticks);
     }
 
+    void hurry(UUID lifeId) {
+        Engaged engaged = teen_pro_YT_engaged.get(lifeId);
+        if (engaged != null) engaged.teen_pro_YT_nextPath = 0;
+    }
+
     void forget(UUID lifeId, Entity entity) {
         Engaged engaged = teen_pro_YT_engaged.remove(lifeId);
         if (engaged != null && entity instanceof Mob mob) release(mob, engaged, false);
     }
 
+    private record Welcome(BlockPos goal,long until) {}
+    private final Map<UUID,Welcome> welcomes=new HashMap<>();
+    void welcome(UUID id,BlockPos goal,long until) { welcomes.put(id,new Welcome(goal,until)); }
+
     void tick(long tick) {
+        if (tick%20==0) welcomes.entrySet().removeIf(entry -> {
+            Welcome w=entry.getValue();
+            UUID id=entry.getKey();
+            if (tick>=w.until() || !teen_pro_YT_service.active()) return true;
+            if (!(teen_pro_YT_service.entity(id) instanceof Mob mob)) return false;
+            Body body=teen_pro_YT_service.body(id);
+            BlockPos p=w.goal();
+            if (!mob.isAlive() || body==null || body.busy() || mob.blockPosition().closerThan(p,2)
+                    || teen_pro_YT_service.campaign().deployed(mob.getUUID()) || !mob.level().isLoaded(p)) return true;
+            mob.getNavigation().moveTo(p.getX()+0.5,p.getY(),p.getZ()+0.5,0.9);
+            return false;
+        });
         for (UUID id : List.copyOf(teen_pro_YT_pending)) {
             teen_pro_YT_pending.remove(id);
             LifeState state = teen_pro_YT_service.life().state(id);
@@ -94,6 +119,12 @@ final class LifeMotion {
             if (body.busy()) {
                 release(mob, engaged, true);
                 done.add(id);
+                continue;
+            }
+            if (welcomes.containsKey(id)) continue;
+            if (teen_pro_YT_service.campaign().deployed(mob.getUUID())) {
+                stand(mob, engaged);
+                engaged.teen_pro_YT_moving = false;
                 continue;
             }
             Activity activity = state.activity();
@@ -127,7 +158,7 @@ final class LifeMotion {
                 reach = teen_pro_YT_COMPANY;
             }
         }
-        if (distance(mob, target) <= reach) {
+        if (distance(mob, target) <= reach || teen_pro_YT_service.jobs().resume(id, mob, activity.activityId())) {
             if (engaged.teen_pro_YT_moving) mob.getNavigation().stop();
             engaged.teen_pro_YT_moving = false;
             teen_pro_YT_service.controller().arrived(id);
@@ -148,6 +179,17 @@ final class LifeMotion {
             return;
         }
         stand(mob, engaged);
+        if (definition.purpose() == ActivityDefinition.Purpose.WORK) {
+            if (engaged.teen_pro_YT_moving && mob.getNavigation().isDone()) engaged.teen_pro_YT_moving = false;
+            if (tick < engaged.teen_pro_YT_nextPath) return;
+            engaged.teen_pro_YT_nextPath = tick + teen_pro_YT_WORK_EVERY + teen_pro_YT_random.nextInt(20);
+            boolean site = LifeIds.teen_pro_YT_WORK_SITE.equals(activity.activityId());
+            BlockPos near = site ? teen_pro_YT_service.sites().approach(state.colonyId()) : teen_pro_YT_service.jobs().spot(state.citizenId());
+            double reach = site ? teen_pro_YT_WORK_REACH : teen_pro_YT_JOB_REACH;
+            if (near != null && near.distToCenterSqr(mob.getX(), mob.getY(), mob.getZ()) > reach * reach)
+                engaged.teen_pro_YT_moving = mob.getNavigation().moveTo(near.getX() + 0.5D, near.getY(), near.getZ() + 0.5D, site ? 0.6D : 0.7D) || engaged.teen_pro_YT_moving;
+            return;
+        }
         if ((definition.place() == Place.WANDER || definition.place() == Place.AWAY) && activity.remaining() > 200) {
             WorldPosition waypoint = engaged.teen_pro_YT_waypoint;
             if (waypoint == null || distance(mob, waypoint) <= teen_pro_YT_ARRIVAL || tick >= engaged.teen_pro_YT_nextPath) {

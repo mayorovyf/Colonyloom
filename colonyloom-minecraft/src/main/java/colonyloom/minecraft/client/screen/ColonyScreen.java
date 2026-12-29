@@ -394,32 +394,32 @@ public final class ColonyScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(6, 6, width - 6, height - 6, 0xDD17202A);
+        graphics.fill(6, 6, width - 6, height - 6, 0xDD181818);
         graphics.drawCenteredString(font, title, width / 2, 10, 0xFFFFFF);
         ViewData summary = summary();
         if (summary != null) {
             Component header = Component.literal(summary.colonyName()).append(" | ")
                     .append(ManagementText.code(summary.rank()));
-            graphics.drawString(font, header, 12, 26, 0xB5D8FF);
+            graphics.drawString(font, header, 12, 26, 0xFFFFFF);
         }
         if (form == null) {
             ViewData data = view();
-            if (data == null) graphics.drawCenteredString(font, ManagementText.code(client.notice()), width / 2, 82, 0xE8C878);
+            if (data == null) graphics.drawCenteredString(font, ManagementText.code(client.notice()), width / 2, 82, 0xEEEEEE);
             else graphics.drawString(font, ManagementText.ui("page", pageNumber + 1,
                     Math.max(1, (data.totalRows() + 49L) / 50L)), 12, 66, 0xCACACA);
             Row row = selectedRow();
             if (row != null) {
-                graphics.drawString(font, font.plainSubstrByWidth(row.detail(), width - 24), 12, height - 111, 0xC6D2DE);
-                graphics.drawString(font, ManagementText.code(row.reason()), width / 2, 66, 0xE8C878);
+                graphics.drawString(font, font.plainSubstrByWidth(row.detail(), width - 24), 12, height - 111, 0xCCCCCC);
+                graphics.drawString(font, ManagementText.code(row.reason()), width / 2, 66, 0xEEEEEE);
             }
         }
-        for (Label label : labels) graphics.drawString(font, label.text(), label.x(), label.y(), 0xD8E4F0);
+        for (Label label : labels) graphics.drawString(font, label.text(), label.x(), label.y(), 0xE0E0E0);
         Component status = localNotice != null ? ManagementText.code(localNotice) : ManagementText.code(client.notice());
         ManagementProtocol.Result result = client.lastResult();
         if (localNotice == null && result != null) {
             status = ManagementText.code(result.status().name()).copy().append(": ").append(ManagementText.code(result.reason()));
         }
-        graphics.drawString(font, font.plainSubstrByWidth(status.getString(), width - 96), 12, height - 18, 0xE8C878);
+        graphics.drawString(font, font.plainSubstrByWidth(status.getString(), width - 96), 12, height - 18, 0xEEEEEE);
         for (var child : children()) if (child instanceof Renderable widget) widget.render(graphics, mouseX, mouseY, partialTick);
     }
 

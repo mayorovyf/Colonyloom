@@ -5,6 +5,7 @@ import colonyloom.core.colony.ColonyRuntime;
 import colonyloom.core.colony.Territory;
 import colonyloom.core.colony.WorldPosition;
 import colonyloom.core.life.content.ActivityDefinition.Place;
+import colonyloom.minecraft.life.block.ColonyBlock;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
@@ -128,6 +129,17 @@ final class LifePlaces {
             if (surface && state.getFluidState().is(FluidTags.WATER)) { add(Place.WATER, level, pos, 6, teen_pro_YT_CAP); return; }
             if (state.is(BlockTags.CAMPFIRES) && CampfireBlock.isLitCampfire(state)) { stand(Place.FIRE, level, pos); return; }
             if (state.is(Blocks.BELL)) { stand(Place.BELL, level, pos); return; }
+            if (state.getBlock() instanceof ColonyBlock block) {
+                Place place = switch (block.kind()) {
+                    case INFIRMARY -> Place.INFIRMARY;
+                    case LIBRARY, SCHOOL, UNIVERSITY -> Place.BOOKS;
+                    case TAVERN -> Place.MUSIC;
+                    case MYSTICAL_SITE -> Place.BELL;
+                    default -> null;
+                };
+                if (place != null) stand(place, level, pos);
+                return;
+            }
             if (state.is(Blocks.LECTERN) || state.is(Blocks.BOOKSHELF) || state.is(Blocks.CHISELED_BOOKSHELF)) { stand(Place.BOOKS, level, pos); return; }
             if (state.is(Blocks.JUKEBOX) || state.is(Blocks.NOTE_BLOCK)) { stand(Place.MUSIC, level, pos); return; }
             if (surface && !state.is(BlockTags.LEAVES) && state.getFluidState().isEmpty() && free(level, pos.above()) && free(level, pos.above(2))) {

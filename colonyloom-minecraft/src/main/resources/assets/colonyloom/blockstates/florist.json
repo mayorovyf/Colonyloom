@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/florist"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/florist",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/florist",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/florist",
+      "y": 270
+    }
+  }
+}

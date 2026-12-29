@@ -29,7 +29,11 @@ public final class LifeViews {
     private LifeViews() {}
 
     public static LifePayloads.View empty(String noticeKey) {
-        return new LifePayloads.View(null, "", teen_pro_YT_LIFE, 0, 1, List.of(), RichText.key(noticeKey));
+        return new LifePayloads.View(null, "", teen_pro_YT_LIFE, 0, 1, List.of(), RichText.key(noticeKey), false);
+    }
+
+    public static LifePayloads.View empty(UUID colony, String colonyName, String noticeKey) {
+        return new LifePayloads.View(colony, colonyName == null ? "" : colonyName, teen_pro_YT_LIFE, 0, 1, List.of(), RichText.key(noticeKey), false);
     }
 
     static LifePayloads.View page(MinecraftLifeService service, ColonyRuntime colony, int tab, int page) {
@@ -55,7 +59,7 @@ public final class LifeViews {
         int shown = Math.max(0, Math.min(pages - 1, page));
         List<Row> slice = rows.subList(shown * LifePayloads.teen_pro_YT_ROWS, Math.min(rows.size(), (shown + 1) * LifePayloads.teen_pro_YT_ROWS));
         String notice = !service.active() ? RichText.key("screen.colonyloom.life.disabled") : rows.isEmpty() ? RichText.key("screen.colonyloom.life.empty") : "";
-        return new LifePayloads.View(colony.colonyId(), colony.name(), tab, shown, pages, slice, notice);
+        return new LifePayloads.View(colony.colonyId(), colony.name(), tab, shown, pages, slice, notice, false);
     }
 
     static Row life(MinecraftLifeService service, LifeState state) {

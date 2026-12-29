@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_centre": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:gravel"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "colonyloom:crusher"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_centre"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "colonyloom:crusher"
+    ]
+  }
+}

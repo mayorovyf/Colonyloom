@@ -16,6 +16,18 @@ import static colonyloom.gameplay.life.LifeTestKit.id;
 import static org.junit.jupiter.api.Assertions.*;
 
 final class LifeControllerTest {
+    @Test void foundersUseRequestedSexOnce() {
+        var world=new World(22);
+        int i=10;
+        for (Sex sex:new Sex[]{Sex.MALE,Sex.FEMALE,Sex.MALE}) {
+            Body body=world.citizen(i++,null);
+            var adult=world.teen_pro_YT_controller.found(body,sex);
+            assertEquals(sex,adult.sex());
+            assertTrue(!adult.child());
+            assertTrue(world.teen_pro_YT_controller.found(body,sex)==null);
+        }
+    }
+
     static final class World {
         final LifeTestKit teen_pro_YT_kit;
         final LifeController teen_pro_YT_controller;
@@ -148,6 +160,28 @@ final class LifeControllerTest {
         assertEquals(1, life.journal(LifeTestKit.teen_pro_YT_COLONY).latest(10, Journal.Category.DEATH).size(), "mourned once");
         world.teen_pro_YT_controller.died(id(30), null);
         assertEquals(1, life.journal(LifeTestKit.teen_pro_YT_COLONY).latest(10, Journal.Category.DEATH).size(), "a second report changes nothing");
+    }
+
+    @Test void anInfirmaryTreatsThoseWhoComeToIt() {
+        var world = new World(6);
+        world.citizen(50, null);
+        world.run(60, at(9));
+        var life = world.teen_pro_YT_kit.teen_pro_YT_life;
+        var patient = life.state(id(50));
+        var condition = life.infect(patient, teen_pro_YT_CONTENT.disease("colonyloom:plague"), 0, LifeRules.teen_pro_YT_UNIT, null);
+        condition.severity(200_000);
+        var here = world.teen_pro_YT_kit.body(50).position();
+        var places = world.teen_pro_YT_kit.teen_pro_YT_port.teen_pro_YT_places;
+        assertFalse(world.teen_pro_YT_controller.infirmary(LifeTestKit.teen_pro_YT_COLONY, here));
+        world.teen_pro_YT_controller.selfCare(patient);
+        assertFalse(condition.tended(), "without an infirmary nobody treats themselves");
+        places.put(colonyloom.core.life.content.ActivityDefinition.Place.INFIRMARY, List.of(new colonyloom.core.colony.WorldPosition(here.dimension(), here.x() + 11, here.y(), here.z())));
+        assertFalse(world.teen_pro_YT_controller.infirmary(LifeTestKit.teen_pro_YT_COLONY, here), "too far to count");
+        places.put(colonyloom.core.life.content.ActivityDefinition.Place.INFIRMARY, List.of(new colonyloom.core.colony.WorldPosition(here.dimension(), here.x() + 3, here.y(), here.z())));
+        assertTrue(world.teen_pro_YT_controller.infirmary(LifeTestKit.teen_pro_YT_COLONY, here));
+        world.teen_pro_YT_controller.selfCare(patient);
+        assertTrue(condition.tended(), "the infirmary's supplies do the work");
+        assertTrue(patient.memories().stream().anyMatch(m -> m.thoughtId().equals(LifeIds.teen_pro_YT_WAS_TENDED)));
     }
 
     @Test void idleHealersComeToPatients() {

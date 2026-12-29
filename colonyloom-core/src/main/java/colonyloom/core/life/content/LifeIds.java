@@ -34,7 +34,15 @@ public final class LifeIds {
 
     public static final String teen_pro_YT_WOUND_INFECTION = "colonyloom:wound_infection";
     public static final String teen_pro_YT_FOOD_POISONING = "colonyloom:food_poisoning";
-    public static final String teen_pro_YT_DOCTOR = "colonyloom:doctor";
+    public static final String teen_pro_YT_DOCTOR = "teen_pro_yt:doctor";
+    public static final String teen_pro_YT_BUILDER = "colonyloom:builder";
+    public static final String teen_pro_YT_WORK_SITE = "colonyloom:work_site";
+    public static final String teen_pro_YT_WORK_FARM = "colonyloom:work_farm";
+    public static final String teen_pro_YT_WORK_WOOD = "colonyloom:work_wood";
+    public static final String teen_pro_YT_WORK_FISH = "colonyloom:work_fish";
+    public static final String teen_pro_YT_WORK_HERD = "colonyloom:work_herd";
+    public static final String teen_pro_YT_WORK_CRAFT = "colonyloom:work_craft";
+    public static final String teen_pro_YT_WORK_POST = "colonyloom:work_post";
     public static final String teen_pro_YT_TEND_PATIENT = "colonyloom:tend_patient";
     public static final String teen_pro_YT_SEE_DOCTOR = "colonyloom:see_doctor";
 }

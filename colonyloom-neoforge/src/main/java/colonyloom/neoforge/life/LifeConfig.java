@@ -1,6 +1,8 @@
 package colonyloom.neoforge.life;
 
 import colonyloom.core.life.state.LifeSettings;
+import colonyloom.minecraft.life.ColonyFounding;
+import colonyloom.minecraft.life.ColonySites;
 import com.mojang.logging.LogUtils;
 import java.util.Arrays;
 import java.util.Collections;
@@ -48,12 +50,48 @@ public final class LifeConfig {
     static final ModConfigSpec.IntValue teen_pro_YT_SOCIAL = teen_pro_YT_BUILDER
             .comment("Conversation attempts per server tick, 1..512.")
             .defineInRange("socialChecksPerTick", teen_pro_YT_DEFAULTS.socialChecksPerTick(), 1, 512);
+    static final ModConfigSpec.IntValue teen_pro_YT_HALL_RADIUS = teen_pro_YT_BUILDER.pop().push("colony")
+            .comment("Half of the side of the colony a placed town hall founds, 8..64 blocks (32 = 64x64).")
+            .defineInRange("townHallRadius", 32, 8, 64);
+    static final ModConfigSpec.IntValue teen_pro_YT_STARTERS = teen_pro_YT_BUILDER
+            .comment("Pioneers arriving at one-minute intervals after founding, 0..3.")
+            .defineInRange("starterCitizens", 3, 0, 3);
+    static final ModConfigSpec.IntValue teen_pro_YT_TICKS_PER_BLOCK = teen_pro_YT_BUILDER.pop().push("construction")
+            .comment("Server ticks a builder spends on one block of a building, 1..200.")
+            .defineInRange("ticksPerBlock", 10, 1, 200);
+    static final ModConfigSpec.BooleanValue teen_pro_YT_FREE_MATERIALS = teen_pro_YT_BUILDER
+            .comment("Builders and the mayor need no items: buildings rise from nothing. For creative servers.")
+            .define("freeMaterials", false);
+    static final ModConfigSpec.BooleanValue teen_pro_YT_MAYOR = teen_pro_YT_BUILDER
+            .comment("A resident appointed in the town hall plans buildings and hires workers on their own.")
+            .define("mayor", true);
+    static final ModConfigSpec.IntValue teen_pro_YT_MAYOR_INTERVAL = teen_pro_YT_BUILDER
+            .comment("Server ticks between two decisions of a mayor, 20..12000.")
+            .defineInRange("mayorIntervalTicks", 200, 20, 12_000);
     public static final ModConfigSpec teen_pro_YT_SPEC = teen_pro_YT_BUILDER.pop().build();
 
     private static LifeSettings teen_pro_YT_current = teen_pro_YT_DEFAULTS;
     private static String teen_pro_YT_rejected;
 
     private LifeConfig() {}
+
+    public static ColonyFounding.Settings colony() {
+        if (!teen_pro_YT_SPEC.isLoaded()) return new ColonyFounding.Settings(32, 3, "ru".equals(teen_pro_YT_current.names()));
+        try {
+            return new ColonyFounding.Settings(teen_pro_YT_HALL_RADIUS.get(), teen_pro_YT_STARTERS.get(), "ru".equals(teen_pro_YT_NAMES.get()));
+        } catch (IllegalArgumentException | IllegalStateException invalid) {
+            return new ColonyFounding.Settings(32, 3, true);
+        }
+    }
+
+    public static ColonySites.Settings construction() {
+        if (!teen_pro_YT_SPEC.isLoaded()) return ColonySites.Settings.defaults();
+        try {
+            return new ColonySites.Settings(teen_pro_YT_TICKS_PER_BLOCK.get(), teen_pro_YT_FREE_MATERIALS.get(), teen_pro_YT_MAYOR.get(), teen_pro_YT_MAYOR_INTERVAL.get());
+        } catch (IllegalArgumentException | IllegalStateException invalid) {
+            return ColonySites.Settings.defaults();
+        }
+    }
 
     public static synchronized LifeSettings snapshot() {
         if (!teen_pro_YT_SPEC.isLoaded()) return teen_pro_YT_current;

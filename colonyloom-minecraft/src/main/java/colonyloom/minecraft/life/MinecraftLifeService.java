@@ -12,6 +12,7 @@ import colonyloom.core.life.content.Capacity;
 import colonyloom.core.life.content.Emote;
 import colonyloom.core.life.content.EnvironmentFlag;
 import colonyloom.core.life.content.LifeContent;
+import colonyloom.core.life.content.LifeIds;
 import colonyloom.core.life.content.LifeStage;
 import colonyloom.core.life.content.NamePool;
 import colonyloom.core.life.content.Sex;
@@ -25,6 +26,7 @@ import colonyloom.core.outfit.OutfitProfile;
 import colonyloom.core.runtime.ServerRuntime;
 import colonyloom.gameplay.life.Body;
 import colonyloom.gameplay.life.GrowthEngine;
+import colonyloom.gameplay.life.Job;
 import colonyloom.gameplay.life.LifeController;
 import colonyloom.gameplay.life.LifePort;
 import colonyloom.gameplay.life.StatsBuilder;
@@ -94,6 +96,9 @@ public final class MinecraftLifeService implements LifePort {
     private final LifeEnvironment teen_pro_YT_environment;
     private final LifePlaces teen_pro_YT_places;
     private final LifeMotion teen_pro_YT_motion;
+    private final ColonySites teen_pro_YT_sites;
+    private final ColonyMayor teen_pro_YT_mayor;
+    private final ColonyJobs teen_pro_YT_jobs;
     private final LifeStore teen_pro_YT_store;
     private final Map<UUID, ResidentChildEntity> teen_pro_YT_children = new HashMap<>();
     private final LinkedHashSet<UUID> teen_pro_YT_displays = new LinkedHashSet<>();
@@ -132,6 +137,9 @@ public final class MinecraftLifeService implements LifePort {
         teen_pro_YT_environment = new LifeEnvironment(this::entity, this::embodied);
         teen_pro_YT_places = new LifePlaces(server, registry());
         teen_pro_YT_motion = new LifeMotion(this, teen_pro_YT_random);
+        teen_pro_YT_sites = new ColonySites(this, server);
+        teen_pro_YT_mayor = new ColonyMayor(this, server);
+        teen_pro_YT_jobs = new ColonyJobs(this, server, teen_pro_YT_random);
         teen_pro_YT_life.onChange(id -> { teen_pro_YT_displays.add(id); teen_pro_YT_motion.changed(id); });
         for (LifeState state : teen_pro_YT_life.states()) if (state.activity() != null) teen_pro_YT_motion.changed(state.citizenId());
         teen_pro_YT_LOGGER.info("Colonyloom life simulation ready: lives={}, outfits={}, file={}", teen_pro_YT_life.size(), outfits.outfits().size(), teen_pro_YT_store.path());
@@ -143,6 +151,15 @@ public final class MinecraftLifeService implements LifePort {
     public boolean active() { return teen_pro_YT_life.active(); }
     public int knownPlaces(UUID colonyId) { return teen_pro_YT_places.count(colonyId); }
     public OutfitCatalog outfits() { return teen_pro_YT_outfits; }
+    public ColonySites sites() { return teen_pro_YT_sites; }
+    private final Campaign campaign = new Campaign();
+    public Campaign campaign() { return campaign; }
+    private final Frontier frontier = new Frontier();
+    public void ruinLand(int x,int z) { frontier.offerRuin(server().overworld().getSeed(),x,z); }
+    public void newLand(int x, int z) { frontier.offer(x, z); }
+    public ColonyMayor mayor() { return teen_pro_YT_mayor; }
+    public ColonyJobs jobs() { return teen_pro_YT_jobs; }
+    public MinecraftServer server() { return teen_pro_YT_server; }
 
     public void settings(LifeSettings settings) {
         if (settings.equals(teen_pro_YT_life.settings())) return;
@@ -167,6 +184,15 @@ public final class MinecraftLifeService implements LifePort {
             teen_pro_YT_places.tick(settings.scansPerTick());
         }
         teen_pro_YT_controller.tick(teen_pro_YT_tick);
+        if (active()) {
+            teen_pro_YT_sites.tick(teen_pro_YT_tick);
+            teen_pro_YT_mayor.tick(teen_pro_YT_tick);
+            if (teen_pro_YT_tick % 20 == 0) {
+                campaign.tick(this);
+                frontier.tick(this);
+            }
+            teen_pro_YT_jobs.tick(teen_pro_YT_tick);
+        }
         teen_pro_YT_motion.tick(teen_pro_YT_tick);
         flushDisplays();
     }
@@ -272,6 +298,11 @@ public final class MinecraftLifeService implements LifePort {
         }
         CitizenRecord citizen = registry().findCitizen(state.body()).orElse(null);
         return citizen == null ? null : citizenBody(lifeId, citizen);
+    }
+
+    void pioneer(UUID id, colonyloom.core.life.content.Sex sex, BlockPos goal) {
+        registry().findCitizen(id).ifPresent(r -> teen_pro_YT_controller.found(citizenBody(id,r),sex));
+        teen_pro_YT_motion.welcome(id,goal,teen_pro_YT_tick+600);
     }
 
     private Body citizenBody(UUID lifeId, CitizenRecord citizen) {
@@ -625,6 +656,16 @@ public final class MinecraftLifeService implements LifePort {
     }
 
     @Override public void display(UUID lifeId) { teen_pro_YT_displays.add(lifeId); }
+
+    @Override public Job job(UUID lifeId) {
+        LifeState state = teen_pro_YT_life.state(lifeId);
+        if (state == null || state.child() || state.deceased()) return null;
+        CitizenRecord citizen = registry().findCitizen(state.body()).orElse(null);
+        if (citizen == null || citizen.professionId() == null) return null;
+        return LifeIds.teen_pro_YT_BUILDER.equals(citizen.professionId()) ? teen_pro_YT_sites.job(state.colonyId()) : teen_pro_YT_jobs.job(lifeId);
+    }
+
+    void hurry(UUID lifeId) { teen_pro_YT_motion.hurry(lifeId); }
 
     @Override public boolean timeAvailable() { return true; }
 }

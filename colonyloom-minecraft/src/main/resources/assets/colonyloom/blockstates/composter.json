@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/composter"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/composter",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/composter",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/composter",
+      "y": 270
+    }
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "replace": false,
+  "values": [
+    "#minecraft:stone_crafting_materials",
+    "#minecraft:stone_bricks",
+    "minecraft:stone",
+    "minecraft:bricks",
+    "minecraft:andesite",
+    "minecraft:diorite",
+    "minecraft:granite",
+    "minecraft:polished_andesite",
+    "minecraft:polished_diorite",
+    "minecraft:polished_granite",
+    "minecraft:mossy_cobblestone",
+    "minecraft:deepslate",
+    "minecraft:deepslate_bricks",
+    "minecraft:mud_bricks",
+    "minecraft:sandstone",
+    "minecraft:smooth_stone",
+    "minecraft:tuff",
+    "minecraft:tuff_bricks"
+  ]
+}

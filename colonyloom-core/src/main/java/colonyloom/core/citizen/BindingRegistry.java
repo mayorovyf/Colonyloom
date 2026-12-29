@@ -11,8 +11,8 @@ import java.util.UUID;
 /** Observes identity only; never owns entities or their inventories. */
 public final class BindingRegistry {
     /** Each colony owns its lifetime history; retired UUIDs are never trimmed to make room. */
-    public static final int MAX_OBSERVATIONS_PER_COLONY = 600;
-    public static final int MAX_OBSERVATIONS = 4 * MAX_OBSERVATIONS_PER_COLONY; // Three colonies plus isolated unknown identities.
+    public static final int MAX_OBSERVATIONS_PER_COLONY = 2 * colonyloom.core.config.SimulationLimits.MAX_CITIZENS;
+    public static final int MAX_OBSERVATIONS = 4 * MAX_OBSERVATIONS_PER_COLONY;
     public static final class HistoryOverflow extends IllegalStateException {
         private final UUID colonyId;
         public HistoryOverflow(UUID colonyId) { super("Binding history cap reached for colony="+colonyId+" limit="+MAX_OBSERVATIONS_PER_COLONY+"; operator recovery required; retired UUIDs retained");this.colonyId=colonyId; }

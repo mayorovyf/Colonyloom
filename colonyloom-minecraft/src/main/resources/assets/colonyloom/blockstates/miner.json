@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/miner"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/miner",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/miner",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/miner",
+      "y": 270
+    }
+  }
+}

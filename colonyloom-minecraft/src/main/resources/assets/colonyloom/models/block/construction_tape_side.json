@@ -1,0 +1,60 @@
+{
+  "parent": "minecraft:block/block",
+  "textures": {
+    "0": "colonyloom:block/construction_tape_side",
+    "particle": "colonyloom:block/construction_tape_side"
+  },
+  "elements": [
+    {
+      "from": [
+        7.75,
+        9,
+        0
+      ],
+      "to": [
+        8.25,
+        12,
+        7
+      ],
+      "shade": false,
+      "faces": {
+        "west": {
+          "uv": [
+            6.0,
+            0.0,
+            9.5,
+            1.5
+          ],
+          "texture": "#0"
+        },
+        "east": {
+          "uv": [
+            2.0,
+            0.0,
+            5.5,
+            1.5
+          ],
+          "texture": "#0"
+        },
+        "up": {
+          "uv": [
+            1.0,
+            0.0,
+            1.5,
+            3.5
+          ],
+          "texture": "#0"
+        },
+        "down": {
+          "uv": [
+            0.0,
+            0.0,
+            0.5,
+            3.5
+          ],
+          "texture": "#0"
+        }
+      }
+    }
+  ]
+}

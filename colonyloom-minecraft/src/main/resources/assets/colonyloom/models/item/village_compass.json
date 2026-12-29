@@ -1,0 +1,200 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "colonyloom:item/village_compass"
+  },
+  "overrides": [
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.03125
+      },
+      "model": "colonyloom:item/village_compass_00"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.0625
+      },
+      "model": "colonyloom:item/village_compass_01"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.09375
+      },
+      "model": "colonyloom:item/village_compass_02"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.125
+      },
+      "model": "colonyloom:item/village_compass_03"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.15625
+      },
+      "model": "colonyloom:item/village_compass_04"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.1875
+      },
+      "model": "colonyloom:item/village_compass_05"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.21875
+      },
+      "model": "colonyloom:item/village_compass_06"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.25
+      },
+      "model": "colonyloom:item/village_compass_07"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.28125
+      },
+      "model": "colonyloom:item/village_compass_08"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.3125
+      },
+      "model": "colonyloom:item/village_compass_09"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.34375
+      },
+      "model": "colonyloom:item/village_compass_10"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.375
+      },
+      "model": "colonyloom:item/village_compass_11"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.40625
+      },
+      "model": "colonyloom:item/village_compass_12"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.4375
+      },
+      "model": "colonyloom:item/village_compass_13"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.46875
+      },
+      "model": "colonyloom:item/village_compass_14"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.5
+      },
+      "model": "colonyloom:item/village_compass_15"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.53125
+      },
+      "model": "colonyloom:item/village_compass_16"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.5625
+      },
+      "model": "colonyloom:item/village_compass_17"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.59375
+      },
+      "model": "colonyloom:item/village_compass_18"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.625
+      },
+      "model": "colonyloom:item/village_compass_19"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.65625
+      },
+      "model": "colonyloom:item/village_compass_20"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.6875
+      },
+      "model": "colonyloom:item/village_compass_21"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.71875
+      },
+      "model": "colonyloom:item/village_compass_22"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.75
+      },
+      "model": "colonyloom:item/village_compass_23"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.78125
+      },
+      "model": "colonyloom:item/village_compass_24"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.8125
+      },
+      "model": "colonyloom:item/village_compass_25"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.84375
+      },
+      "model": "colonyloom:item/village_compass_26"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.875
+      },
+      "model": "colonyloom:item/village_compass_27"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.90625
+      },
+      "model": "colonyloom:item/village_compass_28"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.9375
+      },
+      "model": "colonyloom:item/village_compass_29"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 0.96875
+      },
+      "model": "colonyloom:item/village_compass_30"
+    },
+    {
+      "predicate": {
+        "colonyloom:bearing": 1.0
+      },
+      "model": "colonyloom:item/village_compass_31"
+    }
+  ]
+}

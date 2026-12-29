@@ -22,6 +22,7 @@ import java.util.function.Consumer;
 /** Shared command owner; platform adapters supply physical observations, never business rules. */
 public final class ColonyCommands {
     public interface PhysicalChecks {
+        default void validateOwnership(UUID playerId) {}
         void validateTerritory(Territory territory);
         void validateCitizenPosition(ColonyRuntime colony, WorldPosition position);
         void validateRecovery(ColonyRuntime colony, List<CitizenRecord> citizens, List<BindingRegistry.Observation> observations);
@@ -73,6 +74,7 @@ public final class ColonyCommands {
         if (registry.colonies().stream().anyMatch(value -> territory.overlaps(value.territory()))) throw new IllegalArgumentException("Colony territories overlap");
         registry.admission().requireCapacity(colonyId, colonyloom.core.scheduler.AdmissionLedger.Lane.NORMAL,
                 Map.of(colonyloom.core.config.SimulationLimits.Resource.COLONIES, 1));
+        context.checks().validateOwnership(context.actorId());
         context.checks().validateTerritory(territory);
         registry.beforeMutation();
         registry.addColony(created);
@@ -96,6 +98,7 @@ public final class ColonyCommands {
         ColonyRuntime colony = requireRank(context, colonyId, MemberRank.OWNER);
         Objects.requireNonNull(playerId, "playerId");
         if (playerId.equals(colony.ownerId())) return colony;
+        context.checks().validateOwnership(playerId);
         if (!colony.members().containsKey(playerId) && colony.members().size() >= ColonyRuntime.MAX_MEMBERS) {
             throw new IllegalStateException("MEMBER_LIMIT");
         }

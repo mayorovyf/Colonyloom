@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/lumberjack"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/lumberjack",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/lumberjack",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/lumberjack",
+      "y": 270
+    }
+  }
+}

@@ -5,8 +5,11 @@ dependencies {
 }
 neoForge {
     neoFormVersion = project.neoform_version
+    addModdingDependenciesTo(sourceSets.test)
     parchment {
         minecraftVersion = project.parchment_minecraft_version
         mappingsVersion = project.parchment_mappings_version
     }
 }
+
+

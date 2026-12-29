@@ -24,14 +24,14 @@ public final class SimulationConfig {
     private final ModConfigSpec.ConfigValue<Object> managedNanos;
     private volatile RawSnapshot pending;
     private RawSnapshot processed;
-    private SimulationLimits current = SimulationLimits.development();
+    private SimulationLimits current = SimulationLimits.development().withResource(Resource.COLONIES,12).withResource(Resource.CITIZENS,120);
 
     private record RawSnapshot(Object[] resources, Object[] budgets, Object managedNanos) {}
 
     public SimulationConfig(ModContainer container) {
         Objects.requireNonNull(container);
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        SimulationLimits defaults = SimulationLimits.development();
+        SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,12).withResource(Resource.CITIZENS,120);
         // Preserve invalid values for whole-snapshot rejection instead of NeoForge silently
         // replacing individual negative/zero values with defaults during reload correction.
         for (Resource resource : RESOURCES) {
@@ -56,7 +56,7 @@ public final class SimulationConfig {
     private void reloaded(ModConfigEvent.Reloading event) { capture(event.getConfig()); }
     private void unloaded(ModConfigEvent.Unloading event) {
         if (event.getConfig().getSpec() == spec) {
-            SimulationLimits defaults = SimulationLimits.development();
+            SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,12).withResource(Resource.CITIZENS,120);
             Object[] resources = new Object[RESOURCES.length];
             Object[] budgets = new Object[BUDGETS.length];
             for (Resource resource : RESOURCES) resources[resource.ordinal()] = defaults.resource(resource);
@@ -119,8 +119,8 @@ public final class SimulationConfig {
     // must accompany a decoder change; these numbers do not claim measured scale support.
     private static int supportedMaximum(Resource resource) {
         return switch (resource) {
-            case COLONIES -> 3;
-            case CITIZENS -> 300;
+            case COLONIES -> 24;
+            case CITIZENS -> SimulationLimits.MAX_CITIZENS;
             case WORKS, STORAGE_SLOTS, DELIVERIES_AND_PRODUCTION_ORDERS -> 8192;
             case DEMANDS, GRAPH_NODES, CHUNK_DEMANDS -> 16384;
             case COVERAGE_SHARES, GRAPH_EDGES, RESERVATIONS_AND_ALLOCATIONS,

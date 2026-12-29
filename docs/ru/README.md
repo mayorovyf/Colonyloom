@@ -1,3 +1,18 @@
+[Colonyloom 0.4.0 Alpha 6 • Готовые деревни](settlement.md)
+
+[Colonyloom 0.4.0 Alpha 5 • Меню строительства и исследований](settlement.md)
+
+[Colonyloom 0.4.0 Alpha 4 • Деревни и руины](settlement.md)
+
+[Colonyloom 0.4.0 Alpha 3 • Строительная палочка](settlement.md)
+
+[Colonyloom 0.4.0 Alpha 2 • Поселенцы и здания](settlement.md)
+
+[Colonyloom 0.4.0 Alpha 1 • Дерево знаний](science.md)
+
+[Colonyloom 0.3.0 Alpha 1 • Государства и осады](realms.md)
+
+
 # Colonyloom
 
 [English](../../README.md)

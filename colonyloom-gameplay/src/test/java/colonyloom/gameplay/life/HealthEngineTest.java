@@ -199,6 +199,21 @@ final class HealthEngineTest {
         assertNull(health.outbreak(List.of(), 24_000 * 100));
     }
 
+    @Test void anInfirmaryImprovesCare() {
+        var kit = new LifeTestKit(12);
+        var health = new HealthEngine(kit.teen_pro_YT_life, kit.teen_pro_YT_port, kit.teen_pro_YT_random);
+        Resident field = kit.add(10, Sex.MALE, 30, 5, 5), ward = kit.add(11, Sex.FEMALE, 30, 6, 6);
+        Condition outside = kit.teen_pro_YT_life.infect(field.life(), teen_pro_YT_CONTENT.disease("colonyloom:plague"), 0, LifeRules.teen_pro_YT_UNIT, null);
+        Condition inside = kit.teen_pro_YT_life.infect(ward.life(), teen_pro_YT_CONTENT.disease("colonyloom:plague"), 0, LifeRules.teen_pro_YT_UNIT, null);
+        outside.severity(200_000);
+        inside.severity(200_000);
+        assertEquals(1, health.tend(field, null));
+        assertEquals(1, health.tend(ward, null, true));
+        assertEquals(LifeRules.micro(0.25), outside.tendQuality());
+        assertEquals(LifeRules.micro(0.25 * HealthEngine.teen_pro_YT_INFIRMARY_FACTOR + HealthEngine.teen_pro_YT_INFIRMARY_BONUS), inside.tendQuality());
+        assertTrue(inside.tendQuality() > outside.tendQuality());
+    }
+
     @Test void tendingCoversSymptomaticConditionsAndTrainsTheDoctor() {
         var kit = new LifeTestKit(11);
         var health = new HealthEngine(kit.teen_pro_YT_life, kit.teen_pro_YT_port, kit.teen_pro_YT_random);

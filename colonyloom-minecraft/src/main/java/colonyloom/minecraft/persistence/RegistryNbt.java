@@ -51,8 +51,8 @@ final class RegistryNbt {
             ListTag entries = list(root, key);
             if (key.equals("pinnedDefinitions")) ConstructionNbt.validatePinnedEnvelope(entries);
             int limit = switch (key) {
-                case "colonies" -> 3;
-                case "citizens" -> 300;
+                case "colonies" -> 24;
+                case "citizens" -> colonyloom.core.config.SimulationLimits.MAX_CITIZENS;
                 case "buildings" -> 512;
                 case "bindingObservations" -> schema==1?600:BindingRegistry.MAX_OBSERVATIONS;
                 case "works", "productionOrders", "deliveries" -> 8192;

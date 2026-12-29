@@ -11,4 +11,6 @@ public interface LifeSync {
     default void outfit(ServerPlayer player, Entity entity, String outfit) {}
     default void speech(Entity entity, String spec) {}
     default void view(ServerPlayer player, LifePayloads.View view) {}
+    default void card(ServerPlayer player, LifePayloads.Card card) {}
+    default void building(ServerPlayer player, LifePayloads.Building building) {}
 }

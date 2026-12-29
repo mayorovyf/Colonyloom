@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/smeltery"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/smeltery",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/smeltery",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/smeltery",
+      "y": 270
+    }
+  }
+}

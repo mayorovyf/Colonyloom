@@ -1,0 +1,19 @@
+{
+  "variants": {
+    "facing=north": {
+      "model": "colonyloom:block/rabbit_hutch"
+    },
+    "facing=east": {
+      "model": "colonyloom:block/rabbit_hutch",
+      "y": 90
+    },
+    "facing=south": {
+      "model": "colonyloom:block/rabbit_hutch",
+      "y": 180
+    },
+    "facing=west": {
+      "model": "colonyloom:block/rabbit_hutch",
+      "y": 270
+    }
+  }
+}

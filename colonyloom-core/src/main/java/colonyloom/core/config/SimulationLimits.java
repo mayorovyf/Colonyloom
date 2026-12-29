@@ -6,6 +6,8 @@ import java.util.Objects;
 
 /** Validated, immutable development profile. Counts are capacities, not measured throughput. */
 public final class SimulationLimits {
+    public static final int MAX_CITIZENS = 1200;
+    public SimulationLimits fullCapacity() { return scale300Capacity().withResource(Resource.CITIZENS,MAX_CITIZENS); }
     public enum Resource {
         COLONIES("admission.maxColonies", 3), CITIZENS("admission.maxCitizens", 30),
         WORKS("admission.maxWorks", 2048, true), DEMANDS("admission.maxDemands", 4096, true),
@@ -111,7 +113,7 @@ public final class SimulationLimits {
     public SimulationLimits scale300Capacity() {
         EnumMap<Resource, Integer> scale = new EnumMap<>(resources);
         for (Resource resource : Resource.values()) scale.put(resource, switch (resource) {
-            case COLONIES -> 3;
+            case COLONIES -> 24;
             case CITIZENS -> 300;
             case WORKS, STORAGE_SLOTS, DELIVERIES_AND_PRODUCTION_ORDERS, SPATIAL_INDEX_LINKS -> 8192;
             case DEMANDS, GRAPH_NODES, CHUNK_DEMANDS -> 16384;

@@ -1,0 +1,32 @@
+{
+  "parent": "minecraft:recipes/root",
+  "criteria": {
+    "has_centre": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "minecraft:crafting_table"
+          }
+        ]
+      }
+    },
+    "has_the_recipe": {
+      "trigger": "minecraft:recipe_unlocked",
+      "conditions": {
+        "recipe": "colonyloom:carpenter_hut"
+      }
+    }
+  },
+  "requirements": [
+    [
+      "has_the_recipe",
+      "has_centre"
+    ]
+  ],
+  "rewards": {
+    "recipes": [
+      "colonyloom:carpenter_hut"
+    ]
+  }
+}

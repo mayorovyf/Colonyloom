@@ -80,9 +80,14 @@ public final class LifeScreen extends Screen {
                 MutableComponent text = Component.literal(row.id().equals(teen_pro_YT_selected) ? "> " : "").append(LifeText.any(row.name()));
                 if (teen_pro_YT_tab == 3) text.append(" ").append(LifeText.any(row.detail()));
                 else text.append(" | ").append(LifeText.any(row.state())).append(" | ").append(LifeText.any(row.reason()));
-                Button entry = addRenderableWidget(Button.builder(text, ignored -> { teen_pro_YT_selected = row.id(); rebuild(); })
-                        .bounds(12, teen_pro_YT_TOP + (i - teen_pro_YT_offset) * teen_pro_YT_ROW_HEIGHT, width - 24, 20).build());
-                entry.setTooltip(Tooltip.create(LifeText.any(row.detail())));
+                boolean resident = teen_pro_YT_tab == 0;
+                Button entry = addRenderableWidget(Button.builder(text, ignored -> {
+                    if (resident) LifeClient.card(row.id());
+                    else { teen_pro_YT_selected = row.id(); rebuild(); }
+                }).bounds(12, teen_pro_YT_TOP + (i - teen_pro_YT_offset) * teen_pro_YT_ROW_HEIGHT, width - 24, 20).build());
+                MutableComponent tip = LifeText.any(row.detail()).copy();
+                if (resident) tip.append("\n").append(Component.translatable("screen.colonyloom.hall.open_citizen"));
+                entry.setTooltip(Tooltip.create(tip));
             }
         }
         int footer = height - 30;
@@ -91,6 +96,10 @@ public final class LifeScreen extends Screen {
                 .bounds(12, footer, 24, 20).build()).active = teen_pro_YT_page > 0;
         addRenderableWidget(Button.builder(Component.literal(">"), ignored -> { teen_pro_YT_page = Math.min(pages - 1, teen_pro_YT_page + 1); teen_pro_YT_offset = 0; request(); })
                 .bounds(40, footer, 24, 20).build()).active = teen_pro_YT_page + 1 < pages;
+        UUID managed = view != null && view.colony() != null ? view.colony() : teen_pro_YT_colony;
+        addRenderableWidget(Button.builder(Component.translatable("screen.colonyloom.hall.manage"), ignored -> {
+            if (managed != null) LifeClient.action(LifePayloads.Action.teen_pro_YT_MANAGE, -1, managed);
+        }).bounds(70, footer, 100, 20).build()).active = managed != null;
         addRenderableWidget(Button.builder(Component.translatable("screen.colonyloom.life.refresh"), ignored -> request()).bounds(width - 168, footer, 76, 20).build());
         addRenderableWidget(Button.builder(Component.translatable("screen.colonyloom.life.close"), ignored -> onClose()).bounds(width - 88, footer, 76, 20).build());
     }
@@ -98,15 +107,16 @@ public final class LifeScreen extends Screen {
     @Override
     public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         renderBackground(graphics, mouseX, mouseY, partialTick);
-        graphics.fill(6, 6, width - 6, height - 6, 0xDD1C2318);
-        graphics.drawCenteredString(font, title, width / 2, 12, 0xFFFFFF);
+        graphics.fill(6, 6, width - 6, height - 6, 0xdd181818);
         LifePayloads.View view = teen_pro_YT_view;
-        if (view != null && !view.colonyName().isEmpty()) graphics.drawString(font, Component.literal(view.colonyName()), 12, 12, 0xB8E0A8);
+        Component heading = view != null && !view.colonyName().isEmpty() ? Component.literal(view.colonyName()) : title;
+        graphics.drawCenteredString(font, heading, width / 2, 12, 0xFFFFFF);
+        graphics.drawString(font, Component.translatable("block.colonyloom.town_hall"), 12, 12, 0xffffff);
         if (view != null) graphics.drawString(font, Component.translatable("screen.colonyloom.life.page", view.page() + 1, view.pages()), 12, 48, 0xCACACA);
         if (view == null || view.tab() != teen_pro_YT_tab) {
-            graphics.drawCenteredString(font, Component.translatable(teen_pro_YT_waiting ? "screen.colonyloom.life.loading" : "screen.colonyloom.life.empty"), width / 2, teen_pro_YT_TOP + 8, 0xE8D878);
+            graphics.drawCenteredString(font, Component.translatable(teen_pro_YT_waiting ? "screen.colonyloom.life.loading" : "screen.colonyloom.life.empty"), width / 2, teen_pro_YT_TOP + 8, 0xeeeeee);
         } else if (!view.notice().isEmpty()) {
-            graphics.drawCenteredString(font, LifeText.any(view.notice()), width / 2, view.rows().isEmpty() ? teen_pro_YT_TOP + 8 : height - 46, 0xE8D878);
+            graphics.drawCenteredString(font, LifeText.any(view.notice()), width / 2, view.rows().isEmpty() ? teen_pro_YT_TOP + 8 : height - 46, 0xeeeeee);
         }
         if (view != null && teen_pro_YT_selected != null) for (LifePayloads.Row row : view.rows()) if (row.id().equals(teen_pro_YT_selected)) {
             String detail = LifeText.any(row.detail()).getString();
