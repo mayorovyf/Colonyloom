@@ -78,8 +78,8 @@ public final class StorageService {
         WorldPosition position = position((ServerLevel)entity.level(), entity.blockPosition());
         requirePosition(colony, position);
         StorageId id = new StorageId(position.dimension(), citizenId, citizen.bindingEpoch());
-        List<StockRegion> slots = new ArrayList<>(9);
-        for (int i = 0; i < 9; i++) slots.add(new StockRegion(id, i));
+        List<StockRegion> slots = new ArrayList<>(CitizenEntity.INVENTORY_SIZE);
+        for (int i = 0; i < CitizenEntity.INVENTORY_SIZE; i++) slots.add(new StockRegion(id, i));
         var result = storage.register(colony, position, role, List.of(id), slots, List.of(position));
         remember(result);
         return result;
@@ -153,7 +153,7 @@ public final class StorageService {
         ItemStack stack;
         if (id.bindingEpoch() > 0) {
             CitizenEntity entity = citizen(id.identity(), id.bindingEpoch(), id.dimension());
-            if (entity == null || slot.slot() >= 9) return unknown();
+            if (entity == null || slot.slot() >= CitizenEntity.INVENTORY_SIZE) return unknown();
             stack = entity.inventory().getItem(slot.slot());
         } else {
             WorldPosition address = locators.get(id);

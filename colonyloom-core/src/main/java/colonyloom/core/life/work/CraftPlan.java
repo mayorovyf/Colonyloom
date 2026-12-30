@@ -22,6 +22,10 @@ public final class CraftPlan {
     private CraftPlan() {}
 
     public static Choice choose(List<Recipe> recipes, int cursor, Stock stock) {
+        return choose(recipes,cursor,stock,i->recipes.get(i).limit());
+    }
+
+    public static Choice choose(List<Recipe> recipes,int cursor,Stock stock,java.util.function.IntUnaryOperator targets) {
         if (recipes.isEmpty()) return new Choice(Kind.EMPTY, -1, 0, Fuel.NONE, null, null);
         String missing = null;
         int size = recipes.size();
@@ -29,7 +33,9 @@ public final class CraftPlan {
             int index = Math.floorMod(cursor + step, size);
             Recipe recipe = recipes.get(index);
             Part main = recipe.main();
-            int room = recipe.limit() - stock.own(main.id()) - stock.depot(main.id());
+            int goal=Math.clamp(targets.applyAsInt(index),0,256);
+            if (goal==0) continue;
+            int room = goal - stock.own(main.id()) - stock.depot(main.id());
             if (room <= 0) continue;
             Choice choice = recipe.fire() ? fire(recipe, index, room, stock) : craft(recipe, index, room, stock);
             if (choice.kind() == Kind.MISSING) {

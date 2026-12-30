@@ -39,7 +39,7 @@ public final class ColonyHall {
             RichText.key("screen.colonyloom.hall.tab.buildings"), RichText.key("screen.colonyloom.life.tab.health"), RichText.key("screen.colonyloom.life.tab.social"),
             RichText.key("screen.colonyloom.life.tab.journal"), RichText.key("war.tab"), RichText.key("realm.map"));
 
-    private record Hall(ServerLevel level, BlockPos pos, ColonyBlockEntity entity, ColonyRuntime colony, boolean manager) {}
+    record Hall(ServerLevel level, BlockPos pos, ColonyBlockEntity entity, ColonyRuntime colony, boolean manager) {}
 
     private ColonyHall() {}
 
@@ -54,6 +54,14 @@ public final class ColonyHall {
         if ("village:claim".equals(action)) return claim(context,level,pos,player,true);
         Hall hall = hall(context, level, pos, player);
         if (hall == null) return null;
+        if (action.startsWith("find:")) {
+            var fields=action.split(":",3);
+            int page=fields.length>1?OrderOffice.page(fields[1]):0;
+            String name=fields.length>2?query(fields[2]):"";
+            return view(context,hall,teen_pro_YT_CITIZENS,page,"",name);
+        }
+        if (action.startsWith("office:") && context.life()!=null && context.life().active() && hall.colony().available())
+            return OrderOffice.open(context,hall,player,action);
         if (action.equals("project") || action.startsWith("project:")) {
             String notice="";
             if (action.startsWith("project:") && hall.manager()) {
@@ -92,7 +100,7 @@ public final class ColonyHall {
             return view(context, hall, number(parts[0], teen_pro_YT_TABS.size() - 1), parts.length < 2 ? 0 : number(parts[1], teen_pro_YT_MAX_PAGE), "");
         }
         if (action.startsWith("sci:") && context.life()!=null && context.life().active() && hall.colony().available())
-            return Science.screen(level,pos,hall.colony().colonyId(),action,hall.manager());
+            return Science.screen(context.life(),level,pos,hall.colony().colonyId(),action,hall.manager());
         if (teen_pro_YT_MANAGE.equals(action)) {
             List<String> answer = ColonyBuildings.run(context, player, "colonyloom ui " + hall.colony().colonyId());
             return answer.contains("UI_OPENED") ? null : view(context, hall, teen_pro_YT_OVERVIEW, 0, ColonyBuildings.plain(answer));
@@ -104,6 +112,7 @@ public final class ColonyHall {
             if (view!=null) return new LifePayloads.Building(hall.pos().asLong(),RichText.key("realm.map"),hall.colony().name(),
                     teen_pro_YT_TABS,7,view.lines(),view.choices(),view.notice());
         }
+        if ("back".equals(action)) return view(context,hall,teen_pro_YT_OVERVIEW,0,"");
         if (!hall.manager()) return view(context, hall, teen_pro_YT_OVERVIEW, 0, RichText.key("screen.colonyloom.hut.managers_only"));
         if (action.startsWith("war:") && context.life()!=null && context.life().active())
             return view(context,hall,6,0,context.life().campaign().order(context.life(),level,hall.entity(),player,action));
@@ -192,7 +201,7 @@ public final class ColonyHall {
         return residents;
     }
 
-    private static List<ColonyBlockEntity> huts(Hall hall) {
+    static List<ColonyBlockEntity> huts(Hall hall) {
         List<ColonyBlockEntity> huts = new ArrayList<>();
         for (ColonyBlockEntity hut : ColonyBlocks.loaded(hall.level()))
             if (hall.colony().colonyId().equals(hut.colony()) && ColonySites.kind(hut.getBlockState()) != null) huts.add(hut);
@@ -200,14 +209,25 @@ public final class ColonyHall {
         return huts;
     }
 
+    static String query(String input) {
+        StringBuilder text=new StringBuilder();
+        for (int i=0;i<input.length() && text.length()<32;i++) {
+            char c=input.charAt(i);
+            if (Character.isLetterOrDigit(c) || " -'".indexOf(c)>=0) text.append(c);
+        }
+        return text.toString().strip().toLowerCase(java.util.Locale.ROOT).replace('ё','е');
+    }
     private static LifePayloads.Building view(ColonyBuildings.Context context, Hall hall, int tab, int page, String notice) {
+        return view(context,hall,tab,page,notice,"");
+    }
+    private static LifePayloads.Building view(ColonyBuildings.Context context, Hall hall, int tab, int page, String notice,String filter) {
         List<Line> lines = new ArrayList<>();
         List<Choice> choices = new ArrayList<>();
         if (context.life() == null || !context.life().active()) {
             if (notice.isEmpty()) notice = RichText.key("screen.colonyloom.life.disabled");
         }
         switch (tab) {
-            case teen_pro_YT_CITIZENS -> citizens(context, hall, page, lines, choices);
+            case teen_pro_YT_CITIZENS -> citizens(context,hall,page,lines,choices,filter);
             case teen_pro_YT_BUILDINGS -> buildings(context, hall, page, lines, choices);
             case teen_pro_YT_HEALTH -> rows(context, hall, tab, LifeViews.teen_pro_YT_HEALTH, page, lines, choices);
             case teen_pro_YT_SOCIAL -> rows(context, hall, tab, LifeViews.teen_pro_YT_SOCIAL, page, lines, choices);
@@ -224,6 +244,7 @@ public final class ColonyHall {
             }
             default -> overview(context, hall, lines, choices);
         }
+        if (tab!=7 && tab!=teen_pro_YT_BUILDINGS) lines.addFirst(new Line("ui:hall",Integer.toString(tab),-1));
         if (lines.size() > LifePayloads.teen_pro_YT_BUILDING_LINES) lines = new ArrayList<>(lines.subList(0, LifePayloads.teen_pro_YT_BUILDING_LINES));
         if (choices.size() > LifePayloads.teen_pro_YT_CHOICES) choices = new ArrayList<>(choices.subList(0, LifePayloads.teen_pro_YT_CHOICES));
         return new LifePayloads.Building(hall.pos().asLong(), RichText.key("block.colonyloom.town_hall"), hall.colony().name(), teen_pro_YT_TABS, tab, lines, choices, notice);
@@ -273,7 +294,9 @@ public final class ColonyHall {
         }
         choices.add(new Choice(teen_pro_YT_MAYOR, RichText.key(mayor == null ? "screen.colonyloom.hall.appoint" : "screen.colonyloom.hall.reappoint"), hall.manager()));
         if (mayor != null) choices.add(new Choice(teen_pro_YT_DISMISS, RichText.key("screen.colonyloom.hall.dismiss"), hall.manager()));
-        choices.addFirst(new Choice("project","Строительство",true));
+        choices.addFirst(new Choice("project","Проект ратуши",true));
+        choices.addFirst(new Choice("office:queue:0","Очередь работ",context.life()!=null && context.life().active()));
+        choices.addFirst(new Choice("office:needs:0","Заявки",context.life()!=null && context.life().active()));
         choices.add(new Choice(teen_pro_YT_MANAGE, RichText.key("screen.colonyloom.hall.manage"), true));
     }
 
@@ -289,12 +312,17 @@ public final class ColonyHall {
         choices.add(new Choice(teen_pro_YT_PAGE + tab + ":" + Math.min(pages - 1, page + 1), RichText.of("screen.colonyloom.hall.next", Integer.toString(page + 1), Integer.toString(pages)), page < pages - 1));
     }
 
-    private static void citizens(ColonyBuildings.Context context, Hall hall, int page, List<Line> lines, List<Choice> choices) {
+    private static void citizens(ColonyBuildings.Context context, Hall hall, int page, List<Line> lines, List<Choice> choices,String filter) {
         List<LifeState> residents = residents(context, hall);
+        if (!filter.isEmpty()) residents.removeIf(person->!person.fullName().toLowerCase(java.util.Locale.ROOT).replace('ё','е').contains(filter));
         int pages = Math.max(1, (residents.size() + teen_pro_YT_PAGE_CITIZENS - 1) / teen_pro_YT_PAGE_CITIZENS);
         int shown = Math.max(0, Math.min(pages - 1, page));
-        lines.add(new Line(RichText.key("screen.colonyloom.hall.citizens_hint"), "", -1));
-        pager(teen_pro_YT_CITIZENS, shown, pages, choices);
+        lines.add(new Line(Integer.toString(residents.size()),filter,-1));
+        if (pages>1) {
+            String counter=(shown+1)+" / "+pages;
+            choices.add(new Choice("find:"+Math.max(0,shown-1)+":"+filter,"‹  "+counter,shown>0));
+            choices.add(new Choice("find:"+Math.min(pages-1,shown+1)+":"+filter,counter+"  ›",shown+1<pages));
+        }
         for (int i = shown * teen_pro_YT_PAGE_CITIZENS; i < Math.min(residents.size(), (shown + 1) * teen_pro_YT_PAGE_CITIZENS); i++) {
             LifeState state = residents.get(i);
             String name = RichText.literal(state.fullName());
@@ -330,7 +358,7 @@ public final class ColonyHall {
             choices.add(new Choice(kind==ColonyBlockKind.TOWN_HALL ? "project" : "hut:"+page+":"+pos.asLong()+":open",label,true));
             lines.add(new Line(kind.id(),pos.getX()+"  "+pos.getY()+"  "+pos.getZ(),hut.tier()));
             if (hut.stage() == ColonyBlockEntity.teen_pro_YT_BUILDING && context.life() != null) {
-                ColonySites.Status status = context.life().sites().status(hall.level(), hut);
+                ColonySites.Status status = context.life().sites().status(hall.level(), hut,false);
                 int percent = status.total() <= 0 ? 0 : Math.min(100, status.done() * 100 / status.total());
                 lines.add(new Line(label, RichText.of("screen.colonyloom.site.percent", Integer.toString(percent)), percent));
             } else {

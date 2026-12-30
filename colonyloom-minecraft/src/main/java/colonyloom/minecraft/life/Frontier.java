@@ -24,68 +24,107 @@ final class Frontier {
     static final UUID INDEPENDENT = UUID.fromString("baee9df2-45ab-40a0-ad6a-10261b079f73");
     static final List<ColonyBlockKind> KIT = List.of(FARMER,
             GUARD_TOWER, LUMBERJACK, RESIDENCE, BARRACKS, UNIVERSITY, RESIDENCE, BAKER, ARCHERY, GATEHOUSE, COMBAT_ACADEMY, SCHOOL, LIBRARY, LABORATORY, INSTITUTE);
-    private final Deque<BlockPos> candidates = new ArrayDeque<>();
+
 
     private final Deque<BlockPos> abandoned=new ArrayDeque<>();
     void offerRuin(long seed,int x,int z) {
         if (abandoned.size()<128 && Ruins.candidate(seed,x,z)) abandoned.addLast(new BlockPos(x,0,z));
     }
-    void offer(int x, int z) {
-        if (candidates.size() < 128) candidates.addLast(new BlockPos(x, 0, z));
-    }
-
     private static BlockPos surface(ServerLevel level, int x, int z) {
         return new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
     }
 
+    // The street and all four buildings are contained in this rectangle.
     private static boolean neighboursReady(ServerLevel level,BlockPos center) {
-        for (int dx=-16;dx<=16;dx+=16) for (int dz=-16;dz<=16;dz+=16)
-            if (!level.isLoaded(center.offset(dx,0,dz))) return false;
+        int x=center.getX(),z=center.getZ();
+        for (int i=(x-15)>>4;i<=(x+15)>>4;i++) for (int j=(z-14)>>4;j<=(z+14)>>4;j++)
+            if (level.getChunkSource().getChunkNow(i,j)==null) return false;
         return true;
     }
 
-    private void settle(MinecraftLifeService service, ServerLevel level) {
-        BlockPos at = candidates.pollFirst();
-        if (at == null || !service.sites().settings().mayor()) return;
-        if (!level.isLoaded(at)) return;
-        if (!level.isPositionEntityTicking(at)) {
-            candidates.addLast(at);
-            return;
+    // Only from ServerStarted, outside the chunk-load callback. Four chunk corners,
+    // at most four full chunks per corner. No permanent chunk tickets.
+    void bootstrap(MinecraftLifeService service,ServerLevel level) {
+        for (var at:VillageLayout.startingSites(level.getSharedSpawnPos(),level.getSeed())) {
+            if (!inside(level,at)) continue;
+            int x=at.getX()>>4,z=at.getZ()>>4;
+            for (int i=x-1;i<=x;i++) for (int j=z-1;j<=z;j++) level.getChunk(i,j);
+            for (int dx:new int[]{0,-1}) for (int dz:new int[]{0,-2,1}) {
+                BlockPos p=at.offset(dx,0,dz);
+                if (neighboursReady(level,p) && settle(service,level,p,true)==VillageQueue.Result.DONE) return;
+            }
+            VillageQueue.of(level).offer(at);
         }
-        int x = at.getX(), z = at.getZ();
-        BlockPos center = surface(level, x, z);
-        if (!level.getWorldBorder().isWithinBounds(center.offset(-48,0,-48))
-                || !level.getWorldBorder().isWithinBounds(center.offset(47,0,47))
-                || center.distSqr(level.getSharedSpawnPos()) < 192*192) return;
+    }
+
+    private static boolean inside(ServerLevel level,BlockPos at) {
+        return level.getWorldBorder().isWithinBounds(at.offset(-48,0,-48))
+                && level.getWorldBorder().isWithinBounds(at.offset(47,0,47));
+    }
+
+    private VillageQueue.Result settle(MinecraftLifeService service, ServerLevel level,BlockPos at,boolean first) {
+        int x=at.getX(),z=at.getZ();
+        var spawn=level.getSharedSpawnPos();
+        int buffer=first || service.registry().colonies().isEmpty()?116:192;
+        if (!inside(level,at) || Math.max(Math.abs(x-spawn.getX()),Math.abs(z-spawn.getZ()))<buffer)
+            return VillageQueue.Result.NEXT;
         Territory area = new Territory(level.dimension().location().toString(), x-48,z-48,x+47,z+47);
-        if (Ruins.of(level).intersects(area)) return;
+        if (Ruins.of(level).intersects(area)) return VillageQueue.Result.NEXT;
         int villages = 0;
         for (ColonyRuntime colony : service.registry().colonies()) {
-            if (area.overlaps(colony.territory())) return;
+            if (area.overlaps(colony.territory())) return VillageQueue.Result.NEXT;
             if (Campaign.npc(service,colony)) villages++;
         }
         var limits = service.registry().admission().limits();
-        int cap = Math.min(24, limits.resource(Resource.COLONIES));
+        int cap = limits.resource(Resource.COLONIES);
         if (villages >= cap-1 || service.registry().colonies().size() >= cap
-                || service.registry().citizens().size()+5 > limits.resource(Resource.CITIZENS)) return;
-        if (!neighboursReady(level,center)) {
-            candidates.addLast(at);
-            return;
+                || service.registry().citizens().size()+5 > limits.resource(Resource.CITIZENS)) return VillageQueue.Result.DONE;
+
+        int[] heights=new int[9];
+        int n=0;
+        for (int dx=-10;dx<=10;dx+=10) for (int dz=-9;dz<=9;dz+=9) {
+            var sample=surface(level,x+dx,z+dz);
+            int adjustment=VillageStart.ground(0,first,i->level.getBlockState(sample.above(i)));
+            heights[n++]=sample.getY()+(adjustment==Integer.MIN_VALUE?0:adjustment);
         }
-        if (!level.getChunkAt(center).getBlockEntities().isEmpty()) return;
-        var village=new VillageStart(level,center);
-        if (!village.prepare()) return;
-        List<BlockPos> spots=VillageLayout.ARRIVALS.stream().map(dx->center.offset(dx,0,0)).toList();
-        if (spots.stream().anyMatch(p -> !level.isPositionEntityTicking(p))) return;
+        Arrays.sort(heights);
+        BlockPos center=new BlockPos(x,heights[4],z);
+        var village=new VillageStart(level,center,first);
+        if (!village.prepare()) return VillageQueue.Result.NEXT;
         UUID id=UUID.randomUUID();
         ColonyRuntime colony=new ColonyRuntime(id,"Слобода " + (villages+1),area,id,Map.of(),1,1,false,null,false);
-        if (!village.install(service,colony)) return;
-        for (BlockPos spot : spots) {
-            UUID citizen = LifeCitizens.create(service.server(),level,id,spot).citizenId();
-            if (citizen != null && spot.equals(spots.getFirst()))
-                LifeCitizens.run(service.server(), service.server().createCommandSourceStack(),
-                        "colonyloom citizen assign " + citizen + " " + GUARD_TOWER.profession());
+        if (!village.install(service,colony)) return VillageQueue.Result.NEXT;
+        var realms=Realms.of(level);
+        realms.state(id).putLong("villageStreet",center.asLong());
+        realms.setDirty();
+        return VillageQueue.Result.DONE;
+    }
+
+    // Buildings can be installed before entities tick. Never forget a failed arrival.
+    private boolean arrive(MinecraftLifeService service,ServerLevel level,UUID id) {
+        var realms=Realms.of(level);
+        var data=realms.state(id);
+        if (!data.contains("villageStreet")) return false;
+        BlockPos center=BlockPos.of(data.getLong("villageStreet"));
+        int arrived=Math.max(data.getInt("villageSettlers"),service.registry().citizens(id).size());
+        for (int dx:VillageLayout.ARRIVALS) {
+            if (arrived>=VillageLayout.ARRIVALS.size()) break;
+            BlockPos spot=center.offset(dx,0,0);
+            if (!level.isPositionEntityTicking(spot) || !ColonyFounding.standable(level,spot)
+                    || !level.getEntities(null,new AABB(spot).expandTowards(0,1,0)).isEmpty()) continue;
+            UUID citizen=LifeCitizens.create(service.server(),level,id,spot).citizenId();
+            if (citizen==null) break;
+            data.putInt("villageSettlers",++arrived);
+            realms.setDirty();
+            if (arrived==1) LifeCitizens.run(service.server(), service.server().createCommandSourceStack(),
+                    "colonyloom citizen assign " + citizen + " " + GUARD_TOWER.profession());
         }
+        if (arrived>=VillageLayout.ARRIVALS.size()) {
+            data.remove("villageStreet");
+            data.remove("villageSettlers");
+            realms.setDirty();
+        }
+        return true;
     }
 
     static void equip(net.minecraft.world.SimpleContainer container) {
@@ -108,6 +147,13 @@ final class Frontier {
         counts.put(Items.WHEAT_SEEDS,64);
         counts.put(Items.IRON_HOE,1);
         counts.put(Items.IRON_AXE,1);
+        counts.put(Items.STONE_AXE,2);
+        counts.put(Items.STONE_PICKAXE,2);
+        counts.put(Items.STONE_SHOVEL,2);
+        counts.put(Items.WOODEN_AXE,2);
+        counts.put(Items.WOODEN_HOE,2);
+        counts.put(Items.WOODEN_PICKAXE,2);
+        counts.put(Items.WOODEN_SHOVEL,2);
         counts.forEach((item,n) -> {
             if (!ColonyStock.put(stock,new ItemStack(item,n)).isEmpty()) throw new IllegalStateException("Settlement supplies exceed caravan capacity");
         });
@@ -126,10 +172,16 @@ final class Frontier {
         int cost = FrontierRules.upgradeCost(hut.tier(),knowledge);
         if (cost < 0) return RichText.key("frontier.locked");
         cost=Math.max(1,cost-Science.rank(level,hut.colony(),Science.HOMES,4));
-        if (!ColonyStock.take(stores(service,level,hut.colony()),List.of(Need.of(Items.IRON_INGOT,cost))))
-            return RichText.key("frontier.iron");
-        hut.improve();
-        return RichText.key("frontier.success");
+        if (service.sites().conflict(level,hut)!=null || !service.sites().order(level,hut))
+            return RichText.key("screen.colonyloom.site.already");
+        hut.upgradeIron(cost);
+        return RichText.key("screen.colonyloom.site.ordered");
+    }
+
+    void generate(MinecraftLifeService service) {
+        var world=service.server().overworld();
+        VillageQueue.of(world).process(at -> world.isLoaded(at) && neighboursReady(world,at),
+                at -> settle(service,world,at,false));
     }
 
     void tick(MinecraftLifeService service) {
@@ -139,7 +191,6 @@ final class Frontier {
             if (overworld.isPositionEntityTicking(old)) Ruins.generate(service,overworld,old);
             else abandoned.addLast(old);
         }
-        settle(service,overworld);
         for (ServerLevel level : service.server().getAllLevels()) {
             Map<UUID,List<ColonyBlockEntity>> groups = new HashMap<>();
             for (var hut : ColonyBlocks.loaded(level)) if (hut.colony()!=null)
@@ -151,10 +202,16 @@ final class Frontier {
                 var hall = huts.stream().filter(h -> ColonySites.kind(h.getBlockState())==TOWN_HALL)
                         .min(Comparator.comparingLong(h -> h.getBlockPos().asLong())).orElse(null);
                 if (hall==null || !level.isPositionEntityTicking(hall.getBlockPos())) continue;
-                boolean waiting = Pioneers.tick(service,level,colony,hall);
-                Map<String,LivingEntity> workers = new HashMap<>();
+                boolean waiting = arrive(service,level,entry.getKey()) || Pioneers.tick(service,level,colony,hall);
+                var posts=new HashMap<BlockPos,ColonyBlockEntity>();
+                var staffed=new HashSet<BlockPos>();
+                for (var h:huts) if (h.stage()==ColonyBlockEntity.teen_pro_YT_DONE) posts.put(h.getBlockPos(),h);
+                boolean doctor=false;
+                var science=Science.of(level);
+                var book=science.book(colony.colonyId());
                 List<LivingEntity> people = new ArrayList<>();
                 int count=0;
+                List<Store> armory=null;
                 for (CitizenRecord citizen : service.registry().citizens(colony.colonyId())) {
                     if (citizen.lifecycle()!=CitizenRecord.Lifecycle.ALIVE) continue;
                     count++;
@@ -163,29 +220,37 @@ final class Frontier {
                     if (hall.mayor()==null && Campaign.npc(service,colony)) hall.mayor(state.citizenId());
                     if (!(service.entity(state.citizenId()) instanceof LivingEntity body) || !body.isAlive() || body.level()!=level) continue;
                     people.add(body);
-                    if (citizen.professionId()!=null) workers.putIfAbsent(citizen.professionId(),body);
+                    if (citizen.professionId()==null || service.campaign().deployed(body.getUUID()) ||
+                            !level.isPositionEntityTicking(body.blockPosition())) continue;
+                    if (INFIRMARY.profession().equals(citizen.professionId())) doctor=true;
+                    var post=posts.get(service.jobs().workplace(state.citizenId()));
+                    if (post==null) continue;
+                    var role=ColonySites.kind(post.getBlockState());
+                    if (role==null || !citizen.professionId().equals(role.profession())) continue;
+                    staffed.add(post.getBlockPos());
+                    if (defender(role) && body instanceof colonyloom.minecraft.entity.CitizenEntity guard) {
+                        if (level.getGameTime()%200<20) {
+                            if (armory==null) armory=stores(service,level,colony.colonyId());
+                            WorkerGear.armor(guard,armory,post.tier());
+                        }
+                        protect(level,body,post.tier(),hall.knowledge(),book);
+                    }
                 }
                 if (people.isEmpty()) continue;
                 long now = level.getGameTime();
                 boolean manage = hall.mayor()!=null && service.sites().settings().mayor();
-                var science=Science.of(level);
-                science.tick(service,level,colony.colonyId(),huts,workers,people);
-                var book=science.book(colony.colonyId());
+                science.tick(service,level,colony.colonyId(),huts,staffed,doctor,people);
                 int discoveries=book.complete.cardinality();
                 int legacy=discoveries>=20?3:discoveries>=10?2:discoveries>=3?1:0;
                 if (hall.knowledge()<legacy) hall.discover(now);
                 int beds=0;
-                Set<LivingEntity> guarding = new HashSet<>();
                 for (var hut : huts) {
                     if (hut.stage()!=ColonyBlockEntity.teen_pro_YT_DONE) continue;
                     var kind = ColonySites.kind(hut.getBlockState());
                     if (kind==null) continue;
                     if (kind==RESIDENCE) beds+=FrontierRules.capacity(hut.tier(),hall.knowledge())+book.rank(Science.HOMES,0);
-                    var worker=workers.get(kind.profession());
-                    if (worker==null || !level.isPositionEntityTicking(worker.blockPosition())) continue;
-                    if (!service.campaign().deployed(worker.getUUID()) && (kind==GUARD_TOWER || kind==BARRACKS || kind==BARRACKS_TOWER) && guarding.add(worker))
-                        protect(level,worker,hut.tier(),hall.knowledge(),book);
-                    if (manage && now%200<20 && (kind==FARMER || kind==LUMBERJACK)) supply(service,level,hut,kind);
+                    if (!staffed.contains(hut.getBlockPos())) continue;
+                    if (manage && now%200<20 && (kind==FARMER || kind==PLANTATION || kind==LUMBERJACK)) supply(service,level,hut,kind);
                 }
                 if (!waiting && manage && count<beds && now>=hall.arrival() && now%200<20) recruit(service,level,hall,count,beds);
 
@@ -199,9 +264,9 @@ final class Frontier {
         var dest = service.jobs().stores(level,chests);
         if (dest.isEmpty()) return;
         var source = stores(service,level,hut.colony()).stream().filter(s -> dest.stream().noneMatch(t -> t.container()==s.container())).toList();
-        var tools = kind==FARMER ? net.minecraft.tags.ItemTags.HOES : net.minecraft.tags.ItemTags.AXES;
-        if (ColonyStock.count(dest,s -> s.is(tools))==0) ColonyStock.move(source,dest,s -> s.is(tools),1);
-        if (kind==FARMER && ColonyStock.count(dest,WorkFarm::seed)<4) ColonyStock.move(source,dest,WorkFarm::seed,16);
+        var tools = kind!=LUMBERJACK ? net.minecraft.tags.ItemTags.HOES : net.minecraft.tags.ItemTags.AXES;
+        if (ColonyStock.count(dest,s -> s.is(tools) && WorkerGear.rank(s)<=hut.tier())==0) ColonyStock.move(source,dest,s -> s.is(tools) && WorkerGear.rank(s)<=hut.tier(),1);
+        if (kind!=LUMBERJACK && ColonyStock.count(dest,WorkFarm::seed)<4) ColonyStock.move(source,dest,WorkFarm::seed,16);
     }
 
     private static void recruit(MinecraftLifeService service, ServerLevel level, ColonyBlockEntity hall, int count, int beds) {
@@ -219,6 +284,10 @@ final class Frontier {
             }
             return;
         }
+    }
+
+    static boolean defender(ColonyBlockKind role) {
+        return role==GUARD_TOWER || role==GATEHOUSE || role==BARRACKS || role==BARRACKS_TOWER;
     }
 
     private static void protect(ServerLevel level, LivingEntity guard, int tier, int knowledge, Science.Book book) {

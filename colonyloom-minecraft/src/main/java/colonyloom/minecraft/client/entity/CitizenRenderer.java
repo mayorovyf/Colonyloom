@@ -13,7 +13,10 @@ public final class CitizenRenderer extends HumanoidMobRenderer<CitizenEntity, Hu
             ResourceLocation.withDefaultNamespace("textures/entity/zombie/zombie.png");
 
     public CitizenRenderer(EntityRendererProvider.Context context) {
-        super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.ZOMBIE)), 0.5F);
+        super(context, new colonyloom.minecraft.outfit.client.ResidentModel<>(context.bakeLayer(ModelLayers.ZOMBIE)), 0.5F);
+        addLayer(new net.minecraft.client.renderer.entity.layers.HumanoidArmorLayer<>(this,
+                new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_INNER_ARMOR)),
+                new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
     }
 
     @Override

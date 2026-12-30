@@ -330,7 +330,7 @@ final class IdentityPlatform {
             var record=bridge.core().registry().findCitizen(entity.citizenId()).orElse(null);
             if(record==null || !record.colonyId().equals(colony))continue;
             result.append("\nentity=").append(entity.getUUID()).append(" epoch=").append(entity.bindingEpoch()).append(" quarantine=").append(entity.isQuarantined());
-            for(int slot=0;slot<9;slot++)result.append(" slot").append(slot).append('=').append(entity.inventory().getItem(slot));
+            for(int slot=0;slot<CitizenEntity.INVENTORY_SIZE;slot++)result.append(" slot").append(slot).append('=').append(entity.inventory().getItem(slot));
         }
         for(var effect:inspection.effects()) result.append("\neffect=").append(effect.operationId()).append(" state=").append(effect.state()).append(" actualPhysical=").append(inspections.get(colony).physicalEffects().get(effect.operationId()));
         for(var site:inspection.constructionSites()) result.append("\nsite=").append(site.workId()).append(" cursor=").append(site.cursor()).append(" actualWorldDigest=").append(inspections.get(colony).physicalSites().get(site.workId()));

@@ -155,6 +155,17 @@ public final class CraftBook {
 
     private static Map<String, Workshop> book() {
         List<Sheet> sheets = new ArrayList<>();
+        sheets.add(new Sheet("alchemist",Skill.MEDICINE)
+                .craft(100,"blaze_rod","2 blaze_powder",16)
+                .craft(100,"slime_ball, blaze_powder","magma_cream",16)
+                .craft(80,"spider_eye, brown_mushroom, sugar","fermented_spider_eye",16)
+                .craft(120,"8 gold_nugget, carrot","golden_carrot",16)
+                .craft(120,"8 gold_ingot, apple","golden_apple",4));
+        sheets.add(new Sheet("enchanter",Skill.ARTS)
+                .craft(80,"3 sugar_cane","3 paper")
+                .craft(100,"3 paper, leather","book",32)
+                .craft(120,"book, ink_sac, feather","writable_book",4)
+                .craft(160,"6 #planks, 3 book","bookshelf",12));
         sheets.add(new Sheet("baker", Skill.CRAFTING)
                 .craft(80, "3 wheat", "bread")
                 .craft(100, "2 wheat, cocoa_beans", "8 cookie")
@@ -208,7 +219,11 @@ public final class CraftBook {
                 .craft(60, "cobblestone, vine", "mossy_cobblestone")
                 .craft(80, "4 granite", "4 polished_granite")
                 .craft(80, "4 diorite", "4 polished_diorite")
-                .craft(80, "4 andesite", "4 polished_andesite"));
+                .craft(80, "4 andesite", "4 polished_andesite")
+                .craft(80,"4 cobbled_deepslate","4 polished_deepslate")
+                .craft(80,"4 polished_deepslate","4 deepslate_bricks")
+                .craft(80,"4 blackstone","4 polished_blackstone")
+                .craft(80,"4 polished_blackstone","4 polished_blackstone_bricks"));
         sheets.add(new Sheet("dyer", Skill.ARTS)
                 .craft(40, "dandelion", "yellow_dye").craft(40, "poppy", "red_dye").craft(40, "cornflower", "blue_dye")
                 .craft(40, "blue_orchid", "light_blue_dye").craft(40, "allium", "magenta_dye").craft(40, "azure_bluet", "light_gray_dye")
@@ -254,7 +269,18 @@ public final class CraftBook {
                 .craft(200, "5 iron_ingot", "iron_helmet", 1)
                 .craft(240, "8 iron_ingot", "iron_chestplate", 1)
                 .craft(220, "7 iron_ingot", "iron_leggings", 1)
-                .craft(180, "4 iron_ingot", "iron_boots", 1));
+                .craft(180, "4 iron_ingot", "iron_boots", 1)
+                .craft(80,"2 #planks","4 stick",12)
+                .craft(80,"2 #planks, 2 stick","wooden_hoe",2)
+                .craft(80,"3 #planks, 2 stick","wooden_axe",2)
+                .craft(80,"3 #planks, 2 stick","wooden_pickaxe",2)
+                .craft(80,"#planks, 2 stick","wooden_shovel",2)
+                .craft(80,"2 #planks, stick","wooden_sword",2)
+                .craft(110,"2 cobblestone, 2 stick","stone_hoe",2)
+                .craft(110,"3 cobblestone, 2 stick","stone_axe",2)
+                .craft(110,"3 cobblestone, 2 stick","stone_pickaxe",2)
+                .craft(110,"cobblestone, 2 stick","stone_shovel",2)
+                .craft(110,"2 cobblestone, stick","stone_sword",2));
         sheets.add(new Sheet("mechanic", Skill.CRAFTING)
                 .craft(120, "6 iron_ingot, stick", "16 rail")
                 .craft(80, "8 iron_nugget, torch", "lantern", 16)
@@ -263,7 +289,16 @@ public final class CraftBook {
                 .craft(160, "5 iron_ingot, chest", "hopper", 4)
                 .craft(160, "3 #planks, 4 cobblestone, iron_ingot, redstone", "piston", 4)
                 .craft(40, "cobblestone, stick", "lever", 16)
-                .craft(40, "redstone, stick", "redstone_torch", 16));
+                .craft(40, "redstone, stick", "redstone_torch", 16)
+                .craft(80,"8 #planks","chest",8)
+                .craft(60,"4 #planks","crafting_table",4)
+                .craft(80,"8 cobblestone","furnace",4)
+                .craft(50,"#coals, stick","4 torch",32)
+                .craft(60,"3 oak_planks","6 oak_slab",36)
+                .craft(70,"6 oak_planks","4 oak_stairs",32)
+                .craft(80,"4 oak_planks, 2 stick","3 oak_fence",24)
+                .craft(80,"2 oak_planks, 4 stick","oak_fence_gate",4)
+                .craft(80,"3 white_wool, 3 #planks","white_bed",3));
         Map<String, Workshop> book = new LinkedHashMap<>();
         for (Sheet sheet : sheets) {
             Workshop workshop = sheet.done();

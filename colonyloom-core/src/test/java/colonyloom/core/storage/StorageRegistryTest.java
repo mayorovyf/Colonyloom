@@ -435,7 +435,8 @@ final class StorageRegistryTest {
         long[] clock = {0}; GlobalWorkBudgets timed = new GlobalWorkBudgets(SimulationLimits.development().withMaxManagedNanos(10), () -> clock[0]);
         timed.beginTick(1); clock[0] = 10; f.storage.index().tick(1, timed, f.physical); assertTrue(f.physical.reads.isEmpty());
         assertThrows(IllegalArgumentException.class, () -> new StockRegion(slot.storage(), 27));
-        assertThrows(IllegalArgumentException.class, () -> new StockRegion(new StorageId(DIMENSION, id(100), 1), 9));
+        assertEquals(35,new StockRegion(new StorageId(DIMENSION,id(100),1),35).slot());
+        assertThrows(IllegalArgumentException.class, () -> new StockRegion(new StorageId(DIMENSION, id(100), 1), 36));
         assertThrows(IllegalArgumentException.class, () -> new StorageId("not_dimension", id(100), 0));
         assertThrows(IllegalArgumentException.class, () -> new StorageId(DIMENSION, id(100), -1));
         assertThrows(IllegalArgumentException.class, () -> new StockIndex.Observation(STONE, 0, true));

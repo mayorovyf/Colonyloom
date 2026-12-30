@@ -26,6 +26,9 @@ abstract class WorkRole {
     static final int teen_pro_YT_SPIRAL = 24;
     static final List<int[]> teen_pro_YT_OFFSETS = spiral(teen_pro_YT_SPIRAL);
     static final WorkRole teen_pro_YT_POST = new WorkPost();
+    static final WorkRole EXTRACTION=new WorkMine();
+    static final WorkRole FIELD=new WorkField();
+    static final WorkRole CLASSROOM=new WorkClassroom();
     static final WorkRole teen_pro_YT_FARM = new WorkFarm();
     static final WorkRole teen_pro_YT_WOOD = new WorkWood();
     static final WorkRole teen_pro_YT_FISH = new WorkFish();
@@ -36,10 +39,13 @@ abstract class WorkRole {
         if (CraftBook.workshop(kind.id()) != null) return teen_pro_YT_CRAFT;
         return switch (kind) {
             case TOWN_HALL, BUILDER_HUT, CARPENTER_HUT, COURIER_HUT, INFIRMARY, RESIDENCE, TAVERN, WAREHOUSE, MYSTICAL_SITE -> null;
-            case FARMER -> teen_pro_YT_FARM;
+            case FARMER, PLANTATION -> teen_pro_YT_FARM;
+            case MINER, QUARRY -> EXTRACTION;
+            case BEEKEEPER, FLORIST -> FIELD;
+            case SCHOOL, LIBRARY, COMBAT_ACADEMY, ARCHERY -> CLASSROOM;
             case LUMBERJACK -> teen_pro_YT_WOOD;
             case FISHERMAN -> teen_pro_YT_FISH;
-            case SHEPHERD, COWBOY, SWINEHERD, CHICKEN_HERDER, RABBIT_HUTCH -> teen_pro_YT_HERD;
+            case STABLE, SHEPHERD, COWBOY, SWINEHERD, CHICKEN_HERDER, RABBIT_HUTCH -> teen_pro_YT_HERD;
             default -> teen_pro_YT_POST;
         };
     }
@@ -106,6 +112,7 @@ abstract class WorkRole {
         context.busy(RichText.key(home ? "screen.colonyloom.work.storing" : "screen.colonyloom.work.delivering"));
         Reach reach = context.reach(target, teen_pro_YT_DOOR_REACH);
         if (reach == Reach.MOVING) return Drop.MOVING;
+        if (reach==Reach.FAR && home) return Drop.FULL;
         if (reach == Reach.FAR && !home) {
             context.shift().avoid(depot);
             return Drop.MOVING;
@@ -129,7 +136,9 @@ abstract class WorkRole {
     }
 
     static ItemStack tool(WorkContext context, Predicate<ItemStack> kind) {
-        return ColonyStock.find(context.own(), stack -> kind.test(stack) && (!stack.isDamageableItem() || stack.getDamageValue() < stack.getMaxDamage() - 1));
+        var stores=new ArrayList<>(context.own());
+        stores.addAll(context.depot());
+        return WorkerGear.tool(context.body(),stores,kind,context.building().tier());
     }
 
     static ItemStack tool(WorkContext context, TagKey<Item> tag) { return tool(context, stack -> stack.is(tag)); }
@@ -156,7 +165,12 @@ abstract class WorkRole {
         @Override String activity() { return LifeIds.teen_pro_YT_WORK_POST; }
 
         @Override void act(WorkContext context) {
-            boolean walking = context.reach(station(context), teen_pro_YT_DOOR_REACH) == Reach.MOVING;
+            var arrival=context.reach(station(context),teen_pro_YT_DOOR_REACH);
+            if (arrival==Reach.FAR) {
+                context.idle(RichText.key("screen.colonyloom.work.no_path"));
+                return;
+            }
+            boolean walking=arrival==Reach.MOVING;
             context.busy(RichText.key(walking ? "screen.colonyloom.work.going" : "screen.colonyloom.work.at_post"));
             if (!walking && context.random().nextInt(4) == 0) context.swing(station(context));
             context.pause(60);
@@ -164,7 +178,7 @@ abstract class WorkRole {
 
         @Override void describe(ColonyBlockKind kind, List<Line> lines) {
             String hint = switch (kind) {
-                case GUARD_TOWER, BARRACKS, BARRACKS_TOWER -> "frontier.guard";
+                case GATEHOUSE, GUARD_TOWER, BARRACKS, BARRACKS_TOWER -> "frontier.guard";
                 case UNIVERSITY -> "frontier.books";
                 default -> "screen.colonyloom.work.hint.post";
             };

@@ -235,9 +235,22 @@ final class WorkWood extends WorkRole {
             return;
         }
         ItemStack axe = tool(context, ItemTags.AXES);
+        if (axe.isEmpty()) {
+            context.shift().queue().addFirst(log);
+            String message=RichText.literal("Нужен топор по уровню лесопилки");
+            context.idle(message);
+            context.complain(message);
+            context.pause(100);
+            return;
+        }
         List<ItemStack> drops = Block.getDrops(state, level, log, null, context.body(), axe.isEmpty() ? ItemStack.EMPTY : axe);
-        level.destroyBlock(log, false, context.body());
+        if (!level.destroyBlock(log, false, context.body())) { context.shift().avoid(log); return; }
         for (ItemStack drop : drops) context.collect(drop.copy());
+        for (var drop:drops) if (drop.is(net.minecraft.tags.ItemTags.LOGS)) {
+            if (context.extraYield()) context.collect(drop.copyWithCount(1));
+            context.produced();
+            break;
+        }
         wear(axe);
         context.swing(log);
         context.learn(Skill.ATHLETICS);

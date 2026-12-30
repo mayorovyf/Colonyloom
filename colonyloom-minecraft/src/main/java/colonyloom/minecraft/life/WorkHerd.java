@@ -50,6 +50,7 @@ final class WorkHerd extends WorkRole {
     static EntityType<?> type(ColonyBlockKind kind) {
         return switch (kind) {
             case SHEPHERD -> EntityType.SHEEP;
+            case STABLE -> EntityType.HORSE;
             case COWBOY -> EntityType.COW;
             case SWINEHERD -> EntityType.PIG;
             case CHICKEN_HERDER -> EntityType.CHICKEN;
@@ -61,6 +62,7 @@ final class WorkHerd extends WorkRole {
     static Item feed(ColonyBlockKind kind) {
         return switch (kind) {
             case SWINEHERD, RABBIT_HUTCH -> Items.CARROT;
+            case STABLE -> Items.GOLDEN_CARROT;
             case CHICKEN_HERDER -> Items.WHEAT_SEEDS;
             default -> Items.WHEAT;
         };
@@ -84,10 +86,15 @@ final class WorkHerd extends WorkRole {
         }
     }
 
+    static boolean canCull(EntityType<?> type) { return type!=EntityType.HORSE; }
+    private static Predicate<ItemStack> diet(Animal animal) {
+        if (animal.getType()==EntityType.HORSE) return s->s.is(Items.GOLDEN_CARROT);
+        return animal::isFood;
+    }
     private void plan(WorkContext context, EntityType<?> type) {
         List<Store> bag = context.bag();
         List<Animal> herd = herd(context, type);
-        Predicate<ItemStack> food = herd.isEmpty() ? stack -> false : herd.getFirst()::isFood;
+        Predicate<ItemStack> food = herd.isEmpty() ? stack -> false : diet(herd.getFirst());
         int carried = ColonyStock.count(bag, stack -> !stack.isEmpty() && !food.test(stack));
         if (!roomy(bag) || carried >= teen_pro_YT_CARRY_AT) {
             context.shift().step(teen_pro_YT_CARRY);
@@ -136,7 +143,7 @@ final class WorkHerd extends WorkRole {
                 continue;
             }
             adults++;
-            if (animal.getAge() == 0 && animal.canFallInLove() && !animal.isInLove()) ready.add(animal);
+            if (ready(animal)) ready.add(animal);
             if (!animal.hasCustomName() && !animal.isLeashed() && !animal.isInLove() && (victim == null || animal.tickCount > victim.tickCount)) victim = animal;
         }
         int cap = HerdPlan.cap(context.post().kind().plan().open().size());
@@ -161,7 +168,7 @@ final class WorkHerd extends WorkRole {
                 return;
             }
             case CULL -> {
-                if (victim != null) {
+                if (victim != null && canCull(type)) {
                     context.shift().task(victim.getUUID());
                     context.shift().step(teen_pro_YT_CULL);
                     cull(context);
@@ -283,7 +290,8 @@ final class WorkHerd extends WorkRole {
         ItemStack shears = tool(context, Items.SHEARS);
         if (reach == Reach.FAR || shears.isEmpty() || context.body().distanceTo(sheep) > teen_pro_YT_ARM) return;
         sheep.setSheared(true);
-        context.collect(new ItemStack(wool(sheep.getColor()), 1 + context.random().nextInt(3)));
+        context.collect(new ItemStack(wool(sheep.getColor()), 1 + context.random().nextInt(3) + (context.extraYield()?1:0)));
+        context.produced();
         context.level().playSound(null, sheep.blockPosition(), SoundEvents.SHEEP_SHEAR, SoundSource.NEUTRAL, 1.0F, 1.0F);
         wear(shears);
         context.swing(sheep.blockPosition());
@@ -308,6 +316,7 @@ final class WorkHerd extends WorkRole {
         if (reach == Reach.FAR || context.body().distanceTo(cow) > teen_pro_YT_ARM) return;
         if (ColonyStock.takeOne(context.own(), stack -> stack.is(Items.BUCKET)).isEmpty()) return;
         context.collect(new ItemStack(Items.MILK_BUCKET));
+        context.produced();
         context.level().playSound(null, cow.blockPosition(), SoundEvents.COW_MILK, SoundSource.NEUTRAL, 1.0F, 1.0F);
         context.shift().tend(cow.getUUID(), context.tick());
         context.swing(cow.blockPosition());
@@ -329,7 +338,8 @@ final class WorkHerd extends WorkRole {
         if (reach == Reach.MOVING) return;
         context.shift().step(teen_pro_YT_PLAN);
         if (reach == Reach.FAR || context.body().distanceTo(first) > teen_pro_YT_ARM) return;
-        if (!ColonyStock.take(context.stock(), List.of(new Need(first::isFood, 2, "")))) return;
+        if (!ColonyStock.take(context.stock(), List.of(new Need(diet(first), context.extraYield()?1:2, "")))) return;
+        context.produced();
         first.setInLove(null);
         second.setInLove(null);
         context.swing(first.blockPosition());
@@ -337,7 +347,7 @@ final class WorkHerd extends WorkRole {
         context.pause(20);
     }
 
-    private static boolean ready(Animal animal) { return !animal.isBaby() && animal.getAge() == 0 && animal.canFallInLove() && !animal.isInLove(); }
+    private static boolean ready(Animal animal) { return (!(animal instanceof net.minecraft.world.entity.animal.horse.AbstractHorse horse) || horse.isTamed() && !horse.isVehicle() && horse.getHealth()>=horse.getMaxHealth()) && !animal.isBaby() && animal.getAge() == 0 && animal.canFallInLove() && !animal.isInLove(); }
 
     private void fetch(WorkContext context) {
         if (!(context.shift().task() instanceof Pair pair)) {
@@ -356,14 +366,14 @@ final class WorkHerd extends WorkRole {
             rest(context, RichText.key("screen.colonyloom.work.no_path"));
             return;
         }
-        int moved = ColonyStock.move(context.depot(), context.bag(), first::isFood, teen_pro_YT_FOOD);
+        int moved = ColonyStock.move(context.depot(), context.bag(), diet(first), teen_pro_YT_FOOD);
         context.shift().step(moved > 0 ? teen_pro_YT_BREED : teen_pro_YT_PLAN);
         context.pause(10);
     }
 
     private void cull(WorkContext context) {
         Animal victim = animal(context, context.shift().task());
-        if (victim == null || victim.isBaby() || victim.hasCustomName()) {
+        if (victim == null || !canCull(victim.getType()) || victim.isBaby() || victim.hasCustomName() || victim.isLeashed() || victim.isVehicle() || victim.isInLove()) {
             context.shift().step(teen_pro_YT_PLAN);
             return;
         }
@@ -379,7 +389,7 @@ final class WorkHerd extends WorkRole {
 
     private void carry(WorkContext context, EntityType<?> type) {
         List<Animal> herd = herd(context, type);
-        Predicate<ItemStack> food = herd.isEmpty() ? stack -> false : herd.getFirst()::isFood;
+        Predicate<ItemStack> food = herd.isEmpty() ? stack -> false : diet(herd.getFirst());
         Drop drop = deliver(context, stack -> !stack.isEmpty() && !food.test(stack));
         if (drop == Drop.MOVING) return;
         context.shift().step(teen_pro_YT_PLAN);
@@ -392,6 +402,7 @@ final class WorkHerd extends WorkRole {
         if (type == null) return;
         lines.add(new Line(RichText.of("screen.colonyloom.work.hint.herd", RichText.key(type.getDescriptionId()), name(feed(kind)),
                 Integer.toString(HerdPlan.cap(kind.plan().open().size()))), "", -1));
+        if (type == EntityType.HORSE) lines.add(new Line("Разведение","Нужны две здоровые приручённые лошади и золотая морковь. Забоя нет.",-1));
         if (type == EntityType.SHEEP) lines.add(new Line(RichText.key("screen.colonyloom.work.hint.shears"), "", -1));
         if (type == EntityType.COW) lines.add(new Line(RichText.key("screen.colonyloom.work.hint.buckets"), "", -1));
     }

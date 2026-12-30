@@ -253,7 +253,7 @@ public final class MinecraftNavigationBackend implements NavigationService.Backe
     }
     @Override public boolean apply(Request request,Route route,BooleanSupplier stillCurrent) {
         CitizenEntity entity=entity(request);
-        if (!(route instanceof GroundRoute ground) || entity==null || !request.id().equals(ground.requestId())
+        if (!(route instanceof GroundRoute ground) || entity==null || entity.survival().active() || !request.id().equals(ground.requestId())
                 || !entity.getUUID().equals(ground.entityId()) || request.epoch()!=ground.epoch()
                 || request.goalRevision()!=ground.goalRevision() || !stillCurrent.getAsBoolean() || !ground.guard().allReady()
                 || !validPath(ground.path(),ground.guard(),entity,ground.bridgeStart())) return false;
@@ -301,6 +301,7 @@ public final class MinecraftNavigationBackend implements NavigationService.Backe
     private void safetyCheck(Moving current) {
         if (moving.get(current.request.workId())!=current || current.stopped!=null) return;
         CitizenEntity entity=current.entity;
+        if (entity.survival().active()) { halt(current,Motion.OBSTRUCTED); return; }
         if (!current.validity.getAsBoolean() || entity(current.request)!=entity
                 || !current.guard.box(entity.getBoundingBox().expandTowards(entity.getDeltaMovement()).inflate(1.0))) {
             halt(current,Motion.UNAVAILABLE); return;

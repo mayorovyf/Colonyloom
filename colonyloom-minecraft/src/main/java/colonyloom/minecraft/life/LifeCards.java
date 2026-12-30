@@ -67,6 +67,12 @@ public final class LifeCards {
         if (state.child()) lines.add(line("screen.colonyloom.card.status", RichText.key("command.colonyloom.life.child_of_colony"), -1));
         else lines.add(line("screen.colonyloom.card.profession", profession(body == null ? null : body.professionId()), -1));
         lines.add(line("screen.colonyloom.card.doing", doing(state, body), -1));
+        var workplace=service.jobs().workplace(state.citizenId());
+        if (workplace!=null) {
+            lines.add(new Line("Рабочее место",workplace.getX()+"  "+workplace.getY()+"  "+workplace.getZ(),-1));
+            String status=service.jobs().status(state.citizenId());
+            if (!status.isBlank()) lines.add(new Line("На смене",status,-1));
+        }
         lines.add(line("screen.colonyloom.card.mood", Integer.toString(state.mood()), Math.max(0, Math.min(100, state.mood()))));
         if (state.inspiration() != null) lines.add(line("screen.colonyloom.card.inspiration", RichText.key("colonyloom.inspiration." + state.inspiration()), -1));
         if (state.pregnancy() != null) lines.add(line("screen.colonyloom.health.pregnant", RichText.of("screen.colonyloom.health.trimester",

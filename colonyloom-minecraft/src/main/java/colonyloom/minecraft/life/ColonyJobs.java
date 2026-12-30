@@ -46,6 +46,7 @@ public final class ColonyJobs {
     record Stump(List<BlockPos> roots, long due, int visits, Item sapling) {}
 
     static final class Shift {
+        long nextGear;
         private BlockPos teen_pro_YT_goal, teen_pro_YT_spot, teen_pro_YT_station;
         private long teen_pro_YT_since, teen_pro_YT_next, teen_pro_YT_rest, teen_pro_YT_spoke = Long.MIN_VALUE, teen_pro_YT_idle = -1, teen_pro_YT_timer, teen_pro_YT_hold;
         private long teen_pro_YT_ringAt = Long.MIN_VALUE;
@@ -206,7 +207,8 @@ public final class ColonyJobs {
         Shift shift = teen_pro_YT_shifts.get(lifeId);
         if (post == null || shift == null || post.job() == null || !post.job().activityId().equals(activityId)) return false;
         BlockPos spot = shift.spot();
-        return spot != null && body.level() == post.level() && spot.distToCenterSqr(body.getX(), body.getY(), body.getZ()) <= teen_pro_YT_RESUME * teen_pro_YT_RESUME;
+        return spot != null && body.level() == post.level() && spot.distToCenterSqr(body.getX(), body.getY(), body.getZ()) <= teen_pro_YT_RESUME * teen_pro_YT_RESUME
+                && body instanceof net.minecraft.world.entity.Mob mob && ResidentRoute.clear(mob,spot,mob.getEyePosition());
     }
 
     public BlockPos workplace(UUID lifeId) {
@@ -265,9 +267,15 @@ public final class ColonyJobs {
         }
         Map<UUID, Post> assigned = new HashMap<>();
         if (!open.isEmpty()) {
-            Map<List<Post>, Integer> turn = new IdentityHashMap<>();
+            Map<UUID,Post> pins=new HashMap<>();
+            Map<Post,Integer> load=new IdentityHashMap<>();
+            Map<List<Post>,List<UUID>> waiting=new IdentityHashMap<>();
             for (Map<String, List<Post>> byProfession : open.values())
-                for (List<Post> posts : byProfession.values()) posts.sort(Comparator.comparingLong(post -> post.pos().asLong()));
+                for (List<Post> posts : byProfession.values()) {
+                    posts.sort(Comparator.comparingLong(post -> post.pos().asLong()));
+                    for (var post:posts) if (post.level().getBlockEntity(post.pos()) instanceof ColonyBlockEntity building)
+                        for (var body:building.staff()) pins.putIfAbsent(body,post);
+                }
             List<LifeState> states = new ArrayList<>(teen_pro_YT_service.life().states());
             states.sort(Comparator.comparing(LifeState::citizenId));
             for (LifeState state : states) {
@@ -278,8 +286,22 @@ public final class ColonyJobs {
                 if (citizen == null || citizen.lifecycle() != CitizenRecord.Lifecycle.ALIVE || citizen.professionId() == null) continue;
                 List<Post> posts = byProfession.get(citizen.professionId());
                 if (posts == null) continue;
-                int index = turn.merge(posts, 1, Integer::sum) - 1;
-                assigned.put(state.citizenId(), posts.get(index % posts.size()));
+                Post pin=pins.get(citizen.citizenId());
+                if (pin!=null && posts.contains(pin)) {
+                    assigned.put(state.citizenId(),pin);
+                    load.merge(pin,1,Integer::sum);
+                } else waiting.computeIfAbsent(posts,ignored->new ArrayList<>()).add(state.citizenId());
+            }
+            for (var group:waiting.entrySet()) {
+                var byLoad=new java.util.PriorityQueue<Post>(Comparator.<Post>comparingInt(p->load.getOrDefault(p,0))
+                        .thenComparingLong(p->p.pos().asLong()));
+                byLoad.addAll(group.getKey());
+                for (UUID id:group.getValue()) {
+                    Post p=byLoad.remove();
+                    assigned.put(id,p);
+                    load.merge(p,1,Integer::sum);
+                    byLoad.add(p);
+                }
             }
         }
         teen_pro_YT_shifts.entrySet().removeIf(entry -> {
@@ -315,7 +337,13 @@ public final class ColonyJobs {
         }
         try {
             var current=new WorkContext(this, teen_pro_YT_service, post, hut, state, body, shift, teen_pro_YT_tick, teen_pro_YT_random);
+            if (body.survival().active() || teen_pro_YT_service.campaign().deployed(body.getUUID())) return;
+            if (teen_pro_YT_tick >= shift.nextGear) {
+                shift.nextGear=teen_pro_YT_tick+200;
+                WorkerGear.armor(body,current.own(),hut.tier());
+            }
             role.act(current);
+            body.inventory().setChanged();
             long wait = shift.next() - teen_pro_YT_tick;
             if (wait > 4) shift.next(teen_pro_YT_tick + Math.max(1,wait * (100-8*current.research(0)) / (10*(9+hut.tier()))));
         } catch (RuntimeException failure) {
@@ -339,9 +367,16 @@ public final class ColonyJobs {
     List<Store> depot(Post post) {
         List<Post> depots = teen_pro_YT_depots.get(post.colony());
         if (depots == null) return List.of();
-        List<Store> stores = new ArrayList<>();
-        for (Post depot : depots) if (depot.level() == post.level()) stores.addAll(stores(depot.level(), depot.chests()));
-        return stores;
+        return depot(post.level(),post.colony(),post.chests());
+    }
+
+    List<Store> depot(ServerLevel level,UUID colony,List<BlockPos> local) {
+        var unique=new java.util.LinkedHashSet<BlockPos>();
+        for (Post depot:teen_pro_YT_depots.getOrDefault(colony,List.of())) {
+            if (depot.level()==level) unique.addAll(depot.chests());
+        }
+        unique.removeAll(local);
+        return stores(level,List.copyOf(unique));
     }
 
     BlockPos depotDoor(Post post) {

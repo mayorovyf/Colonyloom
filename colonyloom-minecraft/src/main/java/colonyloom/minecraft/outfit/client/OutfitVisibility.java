@@ -11,22 +11,31 @@ import net.minecraft.world.entity.LivingEntity;
 public final class OutfitVisibility {
     private OutfitVisibility() {}
 
-    public static void before(HumanoidModel<?> model, LivingEntity entity) {
-        String id = model.young ? null : ResidentVisuals.outfit(entity.getId());
+    public static void before(HumanoidModel<?> model, LivingEntity entity, MultiBufferSource buffers) {
+        String id = ResidentVisuals.outfit(entity.getId());
         OutfitModels.Baked outfit = id == null ? null : OutfitModels.get(id);
+        if (model instanceof ResidentModel<?> resident) {
+            resident.crowdTexture = CrowdRender.active(entity, buffers)
+                    ? (outfit != null && outfit.skin() != null ? outfit.skin()
+                    : net.minecraft.resources.ResourceLocation.withDefaultNamespace("textures/entity/zombie/zombie.png")) : null;
+        }
         if (outfit == null) show(model, Set.of());
         else if (outfit.skin() != null) hideAll(model);
         else show(model, outfit.hide());
     }
 
     public static void after(HumanoidModel<?> model) {
+        if (model instanceof ResidentModel<?> resident) resident.crowdTexture = null;
         show(model, Set.of());
     }
 
     static void skin(HumanoidModel<?> model, OutfitModels.Baked outfit, PoseStack poseStack, MultiBufferSource buffers, int light, int overlay) {
         show(model, outfit.hide());
-        model.renderToBuffer(poseStack, buffers.getBuffer(RenderType.entityCutoutNoCull(outfit.skin())), light, overlay, -1);
-        hideAll(model);
+        try {
+            model.renderToBuffer(poseStack, buffers.getBuffer(RenderType.entityCutoutNoCull(outfit.skin())), light, overlay, -1);
+        } finally {
+            hideAll(model);
+        }
     }
 
     static void show(HumanoidModel<?> model, Set<String> hidden) {

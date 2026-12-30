@@ -39,7 +39,7 @@ public final class LifeClient {
     static void card(LifePayloads.Card card) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
-        Screen back = minecraft.screen instanceof LifeScreen || minecraft.screen instanceof BuildingScreen ? minecraft.screen
+        Screen back = minecraft.screen instanceof LifeScreen || minecraft.screen instanceof BuildingScreen || minecraft.screen instanceof DeskScreen ? minecraft.screen
                 : minecraft.screen instanceof CitizenScreen citizen ? citizen.back() : null;
         minecraft.setScreen(new CitizenScreen(card, back));
     }

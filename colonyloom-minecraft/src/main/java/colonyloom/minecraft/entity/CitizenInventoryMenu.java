@@ -10,7 +10,7 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 
-/** Uses the vanilla one-row chest screen and the citizen's existing, server-owned slots. */
+/** Uses the vanilla four-row chest screen and the citizen's existing, server-owned slots. */
 final class CitizenInventoryMenu extends ChestMenu {
     private final CitizenEntity citizen;
     private final UUID citizenId;
@@ -20,7 +20,7 @@ final class CitizenInventoryMenu extends ChestMenu {
 
     CitizenInventoryMenu(int containerId, Inventory playerInventory, CitizenEntity citizen,
             Predicate<ServerPlayer> authorization) {
-        super(MenuType.GENERIC_9x1, containerId, playerInventory, citizen.inventory(), 1);
+        super(MenuType.GENERIC_9x4, containerId, playerInventory, citizen.inventory(), CitizenEntity.INVENTORY_SIZE / 9);
         this.citizen = citizen;
         citizenId = citizen.citizenId();
         bindingEpoch = citizen.bindingEpoch();

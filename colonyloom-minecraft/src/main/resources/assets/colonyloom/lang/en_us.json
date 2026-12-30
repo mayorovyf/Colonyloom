@@ -156,7 +156,7 @@
   "frontier.guard": "Guards shoot at visible monsters",
   "frontier.books": "Stock 1, 2 and 3 books for each discovery",
   "frontier.tier": "Level",
-  "frontier.upgrade": "Upgrade for %s iron",
+  "frontier.upgrade": "Upgrade",
   "frontier.study": "Research",
   "frontier.tech.0": "No discoveries",
   "frontier.tech.1": "Housing",

@@ -257,7 +257,7 @@ public final class ColonyMayor {
             int x = hall.getX() + offset[0], z = hall.getZ() + offset[1];
             if (x < territory.minX() || x > territory.maxX() || z < territory.minZ() || z > territory.maxZ() || !level.isLoaded(new BlockPos(x, hall.getY(), z))) continue;
             BlockPos pos = new BlockPos(x, level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, x, z), z);
-            if (Math.abs(pos.getY() - hall.getY()) > 12 || level.isOutsideBuildHeight(pos.above(plan.maxY() + 1))) continue;
+            if (Math.abs(pos.getY() - hall.getY()) > 12 || level.isOutsideBuildHeight(pos.above(Renovation.maxY(plan) + 1))) continue;
             int dx = hall.getX() - x, dz = hall.getZ() - z;
             Direction facing = Math.abs(dx) >= Math.abs(dz) ? dx > 0 ? Direction.EAST : Direction.WEST : dz > 0 ? Direction.SOUTH : Direction.NORTH;
             ColonySites.Box box = ColonySites.box(pos, ColonySites.turns(facing), plan, 1);

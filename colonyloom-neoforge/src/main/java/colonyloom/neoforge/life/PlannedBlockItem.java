@@ -4,7 +4,6 @@ import colonyloom.minecraft.life.ColonySites;
 import colonyloom.minecraft.life.block.*;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
@@ -58,9 +57,8 @@ final class PlannedBlockItem extends BlockItem {
     }
 
     private static void menu(ServerPlayer player,Preview plan) {
-        draw(player,plan);
         boolean blocked=overlaps(plan);
-        var meta=new LifePayloads.Line("ui:plan",plan.kind().id()+","+ColonySites.turns(plan.facing())+",1,0",-1);
+        var meta=new LifePayloads.Line("ui:plan",plan.kind().id()+","+ColonySites.turns(plan.facing())+",1,0"+borders(player,plan),-1);
         LifeNetwork.teen_pro_YT_SYNC.building(player,new LifePayloads.Building(plan.pos().asLong(),
                 "#block.colonyloom."+plan.kind().id(),"Разметка",List.of(meta),List.of(
                 new LifePayloads.Choice("plan:place","Установить",!blocked)),
@@ -124,25 +122,24 @@ final class PlannedBlockItem extends BlockItem {
                     || !p.getOffhandItem().is(LifeMod.WAND.get())
                     || !(p.getMainHandItem().getItem() instanceof PlannedBlockItem held)
                     || !plan.matches(p,plan.pos(),held.kind)) return true;
-            draw(p,plan);
             return false;
         });
     }
 
-    private static void draw(ServerPlayer player,Preview plan) {
-        int turns=ColonySites.turns(plan.facing());
-        BlockPos origin=plan.origin();
-        boolean blocked=overlaps(plan);
-        for (int[] cell:plan.kind().plan().ring()) {
-            BlockPos p=ColonySites.world(origin,turns,cell[0],0,cell[1]);
-            plan.level().sendParticles(player,blocked?ParticleTypes.FLAME:ParticleTypes.HAPPY_VILLAGER,false,
-                    p.getX()+0.5,p.getY()+0.2,p.getZ()+0.5,1,0,0,0,0);
+    private static String borders(ServerPlayer player, Preview plan) {
+        var life=LifeMod.service(player.server);
+        if (life!=null) {
+            var id=colonyloom.minecraft.life.ColonyFounding.colonyOf(life.registry(),plan.level(),plan.pos());
+            if (id!=null) {
+                var colony=colonyloom.minecraft.life.ColonyFounding.find(life.registry(),id);
+                if (colony!=null) {
+                    var t=colony.territory();
+                    return ","+t.minX()+","+t.minZ()+","+(t.maxX()+1)+","+(t.maxZ()+1);
+                }
+            }
         }
-        BlockPos door=ColonySites.world(origin,turns,1,0,1);
-        for (int h=0;h<5;h++) plan.level().sendParticles(player,ParticleTypes.END_ROD,false,
-                door.getX()+0.5,door.getY()+0.3+h*0.42,door.getZ()+0.5,1,0,0,0,0);
-        BlockPos c=plan.pos();
-        plan.level().sendParticles(player,ParticleTypes.SOUL_FIRE_FLAME,false,
-                c.getX()+0.5,c.getY()+0.5,c.getZ()+0.5,5,0.12,0.15,0.12,0);
+        if (plan.kind()!=ColonyBlockKind.TOWN_HALL) return "";
+        int r=LifeConfig.colony().radius(), x=plan.pos().getX(), z=plan.pos().getZ();
+        return ","+(x-r)+","+(z-r)+","+(x+r)+","+(z+r);
     }
 }

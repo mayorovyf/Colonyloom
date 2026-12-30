@@ -53,6 +53,22 @@ final class WorkCraft extends WorkRole {
         }
     }
 
+    static int requested(Workshop shop,List<OrderOffice.Need> requests,java.util.function.IntUnaryOperator targets) {
+        for (var wanted:requests) {
+            for (int i=0;i<shop.recipes().size();i++) {
+                if (targets.applyAsInt(i)<=0) continue;
+                var item=WorkItems.item(shop.recipes().get(i).main().id());
+                if (item!=Items.AIR && wanted.matches(new ItemStack(item))) return i;
+            }
+        }
+        return -1;
+    }
+
+    private static int urgent(WorkContext context,Workshop shop) {
+        return requested(shop,context.service().sites().shortages(context.post().colony()),
+                i->context.building().recipeTarget(i,shop.recipes().get(i).limit()));
+    }
+
     private void plan(WorkContext context, Workshop shop) {
         Set<String> products = shop.products();
         boolean deliver = context.depotDoor() != null && context.tick() >= context.shift().hold();
@@ -61,20 +77,32 @@ final class WorkCraft extends WorkRole {
             drop(context, shop);
             return;
         }
-        if (deliver && roomy(context.bag()) && spare(shop, WorkItems.census(context.own(), products)) >= teen_pro_YT_CARRY_AT) {
+        int priority=urgent(context,shop);
+        String requested=priority<0?null:shop.recipes().get(priority).main().id();
+        Map<String,Integer> local=WorkItems.census(context.own(),products);
+        boolean urgentLoad=requested!=null && local.getOrDefault(requested,0)>0;
+        if (deliver && roomy(context.bag()) && (urgentLoad || spare(shop,local)>=teen_pro_YT_CARRY_AT)) {
             context.shift().step(teen_pro_YT_LOAD);
             load(context, shop);
             return;
         }
         Set<String> keys = shop.keys();
         Map<String, Integer> mine = WorkItems.census(context.stock(), keys), far = WorkItems.census(context.depot(), keys);
-        CraftPlan.Choice choice = CraftPlan.choose(shop.recipes(), context.shift().cursor(), new CraftPlan.Stock() {
+        int preferred=context.building().preferredRecipe();
+        int cursor=preferred>=0?preferred:priority>=0?priority:context.shift().cursor();
+        CraftPlan.Choice choice = CraftPlan.choose(shop.recipes(), cursor, new CraftPlan.Stock() {
             @Override public int own(String id) { return mine.getOrDefault(id, 0); }
 
             @Override public int depot(String id) { return far.getOrDefault(id, 0); }
 
             @Override public boolean local(String id) { return WorkItems.local(id); }
-        });
+        },i->context.building().recipeTarget(i,shop.recipes().get(i).limit()));
+        if (deliver && choice.kind()!=CraftPlan.Kind.MAKE && choice.kind()!=CraftPlan.Kind.FETCH
+                && roomy(context.bag()) && spare(shop,local)>0) {
+            context.shift().step(teen_pro_YT_LOAD);
+            load(context,shop);
+            return;
+        }
         switch (choice.kind()) {
             case MAKE, FETCH -> {
                 context.shift().task(new Task(choice.recipe(), choice.batch(), choice.fuel(), choice.wood()));
@@ -146,6 +174,19 @@ final class WorkCraft extends WorkRole {
             Reach reach = context.reach(station, teen_pro_YT_DOOR_REACH);
             context.busy(RichText.of("screen.colonyloom.work.crafting", what));
             if (reach == Reach.MOVING) return;
+            if (reach==Reach.FAR) {
+                context.shift().step(teen_pro_YT_PLAN);
+                rest(context,RichText.key("screen.colonyloom.work.no_path"));
+                return;
+            }
+            int target=context.building().recipeTarget(task.recipe(),recipe.limit());
+            var outputFilter=WorkItems.filter(recipe.main().id());
+            if (ColonyStock.count(context.stock(),outputFilter)+ColonyStock.count(context.depot(),outputFilter)>=target) {
+                context.shift().step(teen_pro_YT_PLAN);
+                context.shift().task(null);
+                context.pause(10);
+                return;
+            }
             List<ItemStack> outputs = roll(context, recipe, task.batch());
             List<Store> stock = context.stock(), shelves = new ArrayList<>(context.own());
             shelves.addAll(context.bag());
@@ -167,6 +208,19 @@ final class WorkCraft extends WorkRole {
                 context.pause(20);
                 return;
             }
+            // Only grant a real rolled product after charging the entire recipe.
+            // Never reroll when the shelves are full or duplicate a by-product.
+            ItemStack extra=ItemStack.EMPTY;
+            for (var product:outputs) if (outputFilter.test(product)) {
+                if (context.extraYield()) {
+                    int total=ColonyStock.count(context.stock(),outputFilter)+ColonyStock.count(context.depot(),outputFilter);
+                    for (var out:outputs) if (outputFilter.test(out)) total+=out.getCount();
+                    if (total<target) extra=product.copyWithCount(1);
+                }
+                context.produced();
+                break;
+            }
+            if (!extra.isEmpty()) outputs.add(extra);
             for (ItemStack output : outputs) {
                 ItemStack rest = ColonyStock.put(shelves, output);
                 if (!rest.isEmpty()) Block.popResource(context.level(), station.above(), rest);
@@ -195,12 +249,21 @@ final class WorkCraft extends WorkRole {
 
     private void load(WorkContext context, Workshop shop) {
         context.busy(RichText.key("screen.colonyloom.work.delivering"));
-        if (context.reach(context.door(), teen_pro_YT_DOOR_REACH) == Reach.MOVING) return;
+        Reach reached=context.reach(context.door(),teen_pro_YT_DOOR_REACH);
+        if (reached==Reach.MOVING) return;
+        if (reached==Reach.FAR) {
+            context.shift().step(teen_pro_YT_PLAN);
+            context.shift().hold(context.tick()+200);
+            rest(context,RichText.key("screen.colonyloom.work.no_path"));
+            return;
+        }
         Set<String> materials = shop.materials();
         List<Store> own = context.own(), bag = context.bag();
+        int priority=urgent(context,shop);
+        String urgent=priority<0?null:shop.recipes().get(priority).main().id();
         for (String product : shop.products()) {
             Predicate<ItemStack> filter = WorkItems.filter(product);
-            int amount = ColonyStock.count(own, filter) - (materials.contains(product) ? teen_pro_YT_KEEP : 0);
+            int amount = ColonyStock.count(own, filter) - (materials.contains(product) && !product.equals(urgent) ? teen_pro_YT_KEEP : 0);
             if (amount > 0) ColonyStock.move(own, bag, filter, amount);
         }
         context.shift().step(teen_pro_YT_DROP);
@@ -271,13 +334,13 @@ final class WorkCraft extends WorkRole {
         if (recipes.size() > teen_pro_YT_SHOWN) lines.add(new Line(RichText.of("screen.colonyloom.hut.more", Integer.toString(recipes.size() - teen_pro_YT_SHOWN)), "", -1));
     }
 
-    private static String output(Part part) {
+    static String output(Part part) {
         String name = WorkItems.name(part.id());
         if (part.chance() < 100) return RichText.of("screen.colonyloom.work.chance", name, Integer.toString(part.chance()));
         return part.count() > 1 ? RichText.of("screen.colonyloom.work.amount", Integer.toString(part.count()), name) : name;
     }
 
-    private static String inputs(Recipe recipe) {
+    static String inputs(Recipe recipe) {
         List<String> parts = new ArrayList<>();
         for (Part part : recipe.inputs()) {
             String name = WorkItems.name(part.id());

@@ -190,7 +190,13 @@ final class WorkFish extends WorkRole {
                 .withParameter(LootContextParams.TOOL, rod)
                 .withLuck(0.0F)
                 .create(LootContextParamSets.FISHING);
-        for (ItemStack catchItem : table.getRandomItems(params)) context.collect(catchItem);
+        var caught=table.getRandomItems(params);
+        for (ItemStack catchItem:caught) {
+            if (catchItem.is(net.minecraft.tags.ItemTags.FISHES) && context.extraYield())
+                context.collect(catchItem.copyWithCount(1));
+            context.collect(catchItem);
+        }
+        if (!caught.isEmpty()) context.produced();
         level.sendParticles(ParticleTypes.SPLASH, at.x, at.y + 0.5D, at.z, 12, 0.3D, 0.0D, 0.3D, 0.1D);
         level.playSound(null, spot.water(), SoundEvents.FISHING_BOBBER_SPLASH, SoundSource.NEUTRAL, 0.6F, 1.0F);
         context.swing(spot.water());

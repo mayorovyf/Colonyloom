@@ -1,5 +1,7 @@
 plugins { id 'net.neoforged.moddev' }
 dependencies {
+    compileOnly files(rootProject.file('libs/chaoslib-26.1.1-neoforge-mc1.21.1.jar'))
+    testImplementation files(rootProject.file('libs/chaoslib-26.1.1-neoforge-mc1.21.1.jar'))
     api project(':colonyloom-core')
     api project(':colonyloom-gameplay')
 }

@@ -156,7 +156,13 @@ public final class MinecraftLifeService implements LifePort {
     public Campaign campaign() { return campaign; }
     private final Frontier frontier = new Frontier();
     public void ruinLand(int x,int z) { frontier.offerRuin(server().overworld().getSeed(),x,z); }
-    public void newLand(int x, int z) { frontier.offer(x, z); }
+    public static void newWorld(ServerLevel level) { VillageQueue.of(level).markNewWorld(); }
+    public void firstVillage() {
+        var world=server().overworld();
+        if (VillageQueue.of(world).takeNewWorld() && active() && running() && registry().colonies().isEmpty())
+            frontier.bootstrap(this,world);
+    }
+    public static void newLand(ServerLevel level,int x, int z) { VillageQueue.of(level).offer(new BlockPos(x,0,z)); }
     public ColonyMayor mayor() { return teen_pro_YT_mayor; }
     public ColonyJobs jobs() { return teen_pro_YT_jobs; }
     public MinecraftServer server() { return teen_pro_YT_server; }
@@ -185,6 +191,7 @@ public final class MinecraftLifeService implements LifePort {
         }
         teen_pro_YT_controller.tick(teen_pro_YT_tick);
         if (active()) {
+            if (teen_pro_YT_tick%5==1) frontier.generate(this);
             teen_pro_YT_sites.tick(teen_pro_YT_tick);
             teen_pro_YT_mayor.tick(teen_pro_YT_tick);
             if (teen_pro_YT_tick % 20 == 0) {

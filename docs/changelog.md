@@ -2,6 +2,20 @@
 
 [Russian](ru/changelog.md)
 
+## 0.6.0 Alpha 3
+
+New overworlds check four sites near spawn before the first login. New chunks use a persistent search queue independent of mayor planning. The four buildings can be installed before entity ticking starts. Residents arrive when the street becomes active. Five preview levels share their geometry with construction, repair, the ghost and bills of materials. Rewrote all 700 Russian research descriptions and added bonus production, supplies and research notes. New server defaults allow 24 colonies and 1,200 registered citizens. Existing configurations are preserved. [Russian guide](ru/chaos.md)
+
+## 0.6.0 Alpha 2
+
+Added a navigable map of 700 research projects, science levels, branch mastery and queue controls. Split placed blocks, stored supplies and starter caravan stock. Added caravan unloading at the town hall and separated speech text from its background. [Russian guide](ru/chaos.md)
+
+## 0.6.0 Alpha 1
+
+Added a town hall ledger with work orders, contributions, stock, resident search, and hiring by skill. Added workshop controls, surface excavation, field work and training. Repairs preserve occupied spaces. Fixed unreachable supply routes, staff allocation and building-specific research checks.
+
+[Installation, changes and limitations in Russian](ru/chaos.md)
+
 ## 0.1.0 — implementation in progress
 
 ### Offcraft development tooling

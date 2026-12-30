@@ -24,39 +24,62 @@ final class VillageStart {
     private final Map<BlockPos,BlockState> changes=new LinkedHashMap<>();
     private final Map<BlockPos,BlockState> original=new LinkedHashMap<>();
     private final Map<VillageLayout.Lot,BlockPos> controls=new LinkedHashMap<>();
-    private final Set<BlockPos> columns=new HashSet<>();
+    private final boolean atWorldCreation;
 
-    VillageStart(ServerLevel level,BlockPos center) {
+    VillageStart(ServerLevel level,BlockPos center,boolean atWorldCreation) {
         this.level=level;
         this.center=center;
+        this.atWorldCreation=atWorldCreation;
     }
 
     private static boolean soil(BlockState state) {
         return state.is(GRASS_BLOCK) || state.is(DIRT) || state.is(COARSE_DIRT) || state.is(PODZOL)
-                || state.is(SAND) || state.is(RED_SAND);
+                || state.is(SAND) || state.is(RED_SAND) || state.is(GRAVEL) || state.is(STONE)
+                || state.is(MYCELIUM) || state.is(ROOTED_DIRT) || state.is(MOSS_BLOCK) || state.is(SNOW_BLOCK);
     }
     private static boolean vegetation(BlockState state) {
         return state.isAir() || state.is(SHORT_GRASS) || state.is(TALL_GRASS) || state.is(FERN)
-                || state.is(LARGE_FERN) || state.is(SNOW) || state.is(BlockTags.SMALL_FLOWERS);
+                || state.is(LARGE_FERN) || state.is(SNOW) || state.is(BlockTags.SMALL_FLOWERS)
+                || state.is(DEAD_BUSH) || state.is(SUNFLOWER) || state.is(LILAC) || state.is(PEONY) || state.is(ROSE_BUSH)
+                || state.getBlock() instanceof LeavesBlock && !state.getValue(LeavesBlock.PERSISTENT);
+    }
+
+    // Relative to the local ground plane. Only at initial creation, before play,
+    // a short, leaf-topped natural trunk can be removed with the undergrowth.
+    static int ground(int top,boolean first,java.util.function.IntFunction<BlockState> block) {
+        if (top< -4 || top>14) return Integer.MIN_VALUE;
+        boolean crown=first && block.apply(top).getBlock() instanceof LeavesBlock
+                && !block.apply(top).getValue(LeavesBlock.PERSISTENT);
+        for (int dy=top-1;dy>=-5;dy--) {
+            var state=block.apply(dy);
+            if (state.hasBlockEntity() || !state.getFluidState().isEmpty()) return Integer.MIN_VALUE;
+            if (soil(state)) return dy+1;
+            if (state.is(SNOW) || crown && state.is(BlockTags.LOGS) && top-dy<=10) continue;
+            return Integer.MIN_VALUE;
+        }
+        return Integer.MIN_VALUE;
     }
 
     private boolean prepareColumn(BlockPos base,int height,boolean road) {
-        if (!columns.add(base)) return true;
         if (!level.isLoaded(base) || level.isOutsideBuildHeight(base.above(height))
-                || level.isOutsideBuildHeight(base.below(3))) return false;
-        int offset=level.getHeight(Heightmap.Types.MOTION_BLOCKING,base.getX(),base.getZ())-base.getY();
-        if (offset>2 || offset< -3 || !soil(level.getBlockState(base.above(offset-1)))) return false;
-        // Never excavate through builds, trees, water or block entities.
-        for (int dy=Math.min(offset,-1);dy<=height;dy++) {
+                || level.isOutsideBuildHeight(base.below(5))) return false;
+        int top=level.getHeight(Heightmap.Types.MOTION_BLOCKING_NO_LEAVES,base.getX(),base.getZ())-base.getY();
+        int offset=ground(top,atWorldCreation,dy->level.getBlockState(base.above(dy)));
+        if (offset>4 || offset< -4) return false;
+        int clearTo=Math.max(height,top);
+        if (atWorldCreation && top>offset) {
+            while (clearTo<16 && level.getBlockState(base.above(clearTo+1)).getBlock() instanceof LeavesBlock) clearTo++;
+        }
+        for (int dy=Math.min(offset,-1);dy<=clearTo;dy++) {
             BlockPos p=base.above(dy);
             var state=level.getBlockState(p);
             if (state.hasBlockEntity() || !state.getFluidState().isEmpty()) return false;
-            if (dy<offset ? !soil(state) : !vegetation(state)) return false;
+            if (dy<offset ? !soil(state) : !vegetation(state) && !(atWorldCreation && dy<top && state.is(BlockTags.LOGS))) return false;
             if (dy< -1) changes.put(p,DIRT.defaultBlockState());
             else if (dy==-1) {
                 int z=Math.abs(base.getZ()-center.getZ());
-                Block top=!road?GRASS_BLOCK:z==0?COARSE_DIRT:z==2?COBBLESTONE:DIRT_PATH;
-                changes.put(p,top.defaultBlockState());
+                Block surface=!road?GRASS_BLOCK:z==0?COARSE_DIRT:z==2?COBBLESTONE:DIRT_PATH;
+                changes.putIfAbsent(p,surface.defaultBlockState());
             }
             else if (!state.isAir()) changes.put(p,AIR.defaultBlockState());
         }
@@ -112,6 +135,7 @@ final class VillageStart {
             }
             changes.put(pos,state);
         }
+        if (lot.kind()==ColonyBlockKind.WAREHOUSE) WarehouseChests.pair(changes);
         return true;
     }
 

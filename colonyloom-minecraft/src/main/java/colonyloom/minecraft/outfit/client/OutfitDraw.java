@@ -8,34 +8,51 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.model.geom.ModelPart;
-import org.joml.Matrix3f;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import java.util.EnumMap;
+import dev.elifian.chaoslib.common.cache.object.*;
+import dev.elifian.chaoslib.common.util.GeoImmediateRenderer;
+import net.minecraft.core.Direction;
+import org.joml.Vector3d;
 
 final class OutfitDraw {
-    private static final Vector3f teen_pro_YT_POSITION = new Vector3f();
-    private static final Vector3f teen_pro_YT_NORMAL = new Vector3f();
-
     private OutfitDraw() {}
 
-    static void draw(PoseStack poseStack, VertexConsumer consumer, HumanoidModel<?> model, Map<OutfitPart, List<OutfitQuad>> quads, int light, int overlay, int color) {
-        for (Map.Entry<OutfitPart, List<OutfitQuad>> entry : quads.entrySet()) {
-            OutfitPart which = entry.getKey();
-            poseStack.pushPose();
-            part(model, which).translateAndRotate(poseStack);
-            poseStack.translate(-which.pivotX() / 16.0F, -which.pivotY() / 16.0F, -which.pivotZ() / 16.0F);
-            PoseStack.Pose pose = poseStack.last();
-            Matrix4f matrix = pose.pose();
-            Matrix3f normal = pose.normal();
-            for (OutfitQuad quad : entry.getValue()) {
-                normal.transform(quad.normalX(), quad.normalY(), quad.normalZ(), teen_pro_YT_NORMAL).normalize();
+    // One static mesh per moving part and texture. The pose comes from the current resident.
+    static Map<OutfitPart, BakedGeoModel> bake(Map<OutfitPart, List<OutfitQuad>> groups) {
+        var result = new EnumMap<OutfitPart, BakedGeoModel>(OutfitPart.class);
+        groups.forEach((part, faces) -> {
+            GeoBone bone = new GeoBone(null, part.name(), 0, 0, 0, 0, 0, 0);
+            GeoQuad[] quads = new GeoQuad[faces.size()];
+            for (int n = 0; n < faces.size(); n++) {
+                OutfitQuad q = faces.get(n);
+                GeoVertex[] vertices = new GeoVertex[4];
                 for (int i = 0; i < 4; i++) {
-                    matrix.transformPosition(quad.x(i) / 16.0F, quad.y(i) / 16.0F, quad.z(i) / 16.0F, teen_pro_YT_POSITION);
-                    consumer.addVertex(teen_pro_YT_POSITION.x(), teen_pro_YT_POSITION.y(), teen_pro_YT_POSITION.z(), color, quad.u(i), quad.v(i), overlay, light,
-                            teen_pro_YT_NORMAL.x(), teen_pro_YT_NORMAL.y(), teen_pro_YT_NORMAL.z());
+                    vertices[i] = new GeoVertex((q.x(i) - part.pivotX()) / 16F,
+                            (q.y(i) - part.pivotY()) / 16F, (q.z(i) - part.pivotZ()) / 16F, q.u(i), q.v(i));
                 }
+                quads[n] = new GeoQuad(vertices, q.normalX(), q.normalY(), q.normalZ(),
+                        Direction.getNearest(q.normalX(), q.normalY(), q.normalZ()));
             }
-            poseStack.popPose();
+            bone.getCubes().add(new GeoCube(quads, new Vector3d(), new Vector3d(), new Vector3d(), 0, false));
+            result.put(part, new BakedGeoModel(List.of(bone),
+                    new dev.elifian.chaoslib.common.loading.json.raw.ModelProperties(1, 1, true)));
+        });
+        return Map.copyOf(result);
+    }
+
+    static void draw(PoseStack stack, VertexConsumer consumer, HumanoidModel<?> model,
+                     Map<OutfitPart, BakedGeoModel> bones, net.minecraft.resources.ResourceLocation texture, int light, int overlay, int color) {
+        for (var entry : bones.entrySet()) {
+            stack.pushPose();
+            try {
+                if (model.young) ResidentModel.scaleYoung(stack, entry.getKey() == OutfitPart.HEAD);
+                part(model, entry.getKey()).translateAndRotate(stack);
+                if (model instanceof ResidentModel<?> resident && resident.crowdTexture != null
+                        && CrowdRender.submit(stack, entry.getValue(), texture, light, overlay, color)) continue;
+                GeoImmediateRenderer.renderModel(entry.getValue(), stack, consumer, light, overlay, Integer.rotateLeft(color, 8));
+            } finally {
+                stack.popPose();
+            }
         }
     }
 

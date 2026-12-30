@@ -18,3 +18,10 @@ type="required"
 versionRange="[1.21.1]"
 ordering="NONE"
 side="BOTH"
+
+[[dependencies.colonyloom]]
+modId="chaoslib"
+type="required"
+versionRange="[26.1.1]"
+ordering="AFTER"
+side="CLIENT"

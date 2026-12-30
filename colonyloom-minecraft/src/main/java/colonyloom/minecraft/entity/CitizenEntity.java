@@ -18,7 +18,7 @@ import net.minecraft.world.level.Level;
 
 /** Physical embodiment only: identity authority and work execution belong to the server runtime. */
 public final class CitizenEntity extends PathfinderMob {
-    public static final int INVENTORY_SIZE = 9;
+    public static final int INVENTORY_SIZE = colonyloom.core.storage.StockRegion.CITIZEN_SLOTS;
     private static final String DATA_TAG = "Colonyloom";
     private static final String CITIZEN_ID_TAG = "citizenId";
     private static final String BINDING_EPOCH_TAG = "bindingEpoch";
@@ -51,9 +51,15 @@ public final class CitizenEntity extends PathfinderMob {
 
     public CitizenEntity(EntityType<? extends CitizenEntity> type, Level level) {
         super(type, level);
+        getNavigation().setCanFloat(true);
+        setPathfindingMalus(net.minecraft.world.level.pathfinder.PathType.WATER, 16F);
+        setPathfindingMalus(net.minecraft.world.level.pathfinder.PathType.DANGER_FIRE, 16F);
         setPersistenceRequired();
         setCanPickUpLoot(false);
     }
+
+    private final colonyloom.minecraft.life.SurvivalBrain survival = new colonyloom.minecraft.life.SurvivalBrain();
+    public colonyloom.minecraft.life.SurvivalBrain survival() { return survival; }
 
     public static AttributeSupplier.Builder attributes() {
         return createMobAttributes()
@@ -110,6 +116,7 @@ public final class CitizenEntity extends PathfinderMob {
     @Override public void tick() {
         long start=metrics==null ? 0 : System.nanoTime();
         try {
+            if (!level().isClientSide && !quarantined && isAlive()) survival.tick(this);
             if (!level().isClientSide && managedMovementGuard != null) managedMovementGuard.run();
             super.tick();
             if (!level().isClientSide && managedActiveTick != null) managedActiveTick.run();

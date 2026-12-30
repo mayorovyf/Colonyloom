@@ -35,7 +35,7 @@ public final class OutfitModels {
     private static OutfitCatalog teen_pro_YT_catalog;
     private static boolean teen_pro_YT_disabled;
 
-    public record Layer(RenderType renderType, Map<OutfitPart, List<OutfitQuad>> quads) {}
+    public record Layer(RenderType renderType, ResourceLocation opaqueTexture, Map<OutfitPart, dev.elifian.chaoslib.common.cache.object.BakedGeoModel> bones) {}
 
     public record Baked(OutfitDefinition definition, List<Layer> layers, ResourceLocation skin) {
         public Set<String> hide() { return definition.hide(); }
@@ -96,7 +96,7 @@ public final class OutfitModels {
         for (int i = 0; i < textures; i++) {
             if (grouped.get(i).isEmpty()) continue;
             RenderType type = definition.translucent() ? RenderType.entityTranslucent(locations.get(i)) : RenderType.entityCutoutNoCull(locations.get(i));
-            layers.add(new Layer(type, Map.copyOf(grouped.get(i))));
+            layers.add(new Layer(type, definition.translucent() ? null : locations.get(i), OutfitDraw.bake(grouped.get(i))));
         }
         ResourceLocation skin = definition.skin() == null ? null : register(definition.id(), "skin", read(definition.skin(), teen_pro_YT_MAX_TEXTURE_BYTES));
         return new Baked(definition, List.copyOf(layers), skin);
@@ -135,10 +135,12 @@ public final class OutfitModels {
     }
 
     public static void clear() {
+        CrowdRender.reset();
         for (ResourceLocation location : teen_pro_YT_TEXTURES) Minecraft.getInstance().getTextureManager().release(location);
         teen_pro_YT_TEXTURES.clear();
         teen_pro_YT_BAKED.clear();
         teen_pro_YT_BROKEN.clear();
+        teen_pro_YT_disabled = false;
         teen_pro_YT_catalog = null;
     }
 }

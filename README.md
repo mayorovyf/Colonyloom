@@ -1,3 +1,5 @@
+[Colonyloom 0.6.0 Alpha 3 • Поселения, облик зданий и наука](docs/ru/chaos.md)
+
 [Colonyloom 0.4.0 Alpha 6 • Готовые деревни](docs/ru/settlement.md)
 
 [Colonyloom 0.4.0 Alpha 5 • Меню строительства и исследований](docs/ru/settlement.md)

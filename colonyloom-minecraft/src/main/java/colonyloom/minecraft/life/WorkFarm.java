@@ -144,6 +144,10 @@ final class WorkFarm extends WorkRole {
         Task now = task(level, cell.pos(), meal);
         if (now != cell.task()) return;
         ItemStack hoe = tool(context, ItemTags.HOES);
+        if (now==Task.TILL && hoe.isEmpty()) {
+            String message=RichText.literal("Для вспашки нужна мотыга");
+            context.idle(message);context.complain(message);context.pause(100);return;
+        }
         switch (now) {
             case HARVEST -> harvest(context, cell.pos(), hoe);
             case PLANT -> plant(context, cell);
@@ -172,17 +176,24 @@ final class WorkFarm extends WorkRole {
         BlockState state = level.getBlockState(pos);
         Block crop = state.getBlock();
         List<ItemStack> drops = new ArrayList<>(Block.getDrops(state, level, pos, null, context.body(), hoe.isEmpty() ? ItemStack.EMPTY : hoe));
-        level.destroyBlock(pos, false, context.body());
+        if (!level.destroyBlock(pos, false, context.body())) return;
         boolean replanted = false;
         for (ItemStack drop : drops) {
             if (replanted || drop.isEmpty() || !(drop.getItem() instanceof BlockItem item) || item.getBlock() != crop) continue;
             BlockState young = crop.defaultBlockState();
             if (!level.isEmptyBlock(pos) || !young.canSurvive(level, pos)) break;
-            level.setBlock(pos, young, Block.UPDATE_ALL);
+            if (!level.setBlock(pos, young, Block.UPDATE_ALL)) break;
             drop.shrink(1);
             replanted = true;
         }
+        for (var drop:drops) {
+            if (drop.isEmpty() || !(drop.is(Items.WHEAT) || drop.is(Items.CARROT) || drop.is(Items.POTATO)
+                    || drop.is(Items.BEETROOT) || drop.is(Items.NETHER_WART))) continue;
+            if (context.extraYield()) context.collect(drop.copyWithCount(1));
+            break;
+        }
         for (ItemStack drop : drops) context.collect(drop);
+        if (!drops.isEmpty()) context.produced();
     }
 
     private static void plant(WorkContext context, Cell cell) {
@@ -201,7 +212,7 @@ final class WorkFarm extends WorkRole {
             context.shift().avoid(cell.pos());
             return;
         }
-        level.setBlock(cell.pos(), young, Block.UPDATE_ALL);
+        if (!level.setBlock(cell.pos(), young, Block.UPDATE_ALL)) { context.collect(seed); return; }
         level.playSound(null, cell.pos(), SoundEvents.CROP_PLANTED, SoundSource.BLOCKS, 1.0F, 1.0F);
     }
 

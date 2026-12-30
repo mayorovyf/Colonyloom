@@ -46,6 +46,23 @@ record WorkContext(ColonyJobs jobs, MinecraftLifeService service, ColonyJobs.Pos
         return ResearchTree.active(n,level().isDay(),level().isRaining(),building.tier());
     }
 
+    boolean extraYield() {
+        int rank=research(0);
+        return rank>0 && random.nextInt(100)<5*rank;
+    }
+
+    /** Called once per successful harvest, catch, husbandry action or workshop batch. */
+    void produced() {
+        int branch=Science.branch(post.kind());
+        if (branch<0) return;
+        var science=Science.of(level());
+        var book=science.book(post.colony());
+        int supply=book.supply(branch,level().getGameTime());
+        boolean notes=book.rank(branch,4)>0 && book.recordNotes(branch,random.nextInt(100));
+        if (notes || supply>0) science.setDirty();
+        if (supply>0) collect(ColonyStock.put(own(),new ItemStack(Science.SUPPLIES.get(branch),supply)));
+    }
+
     Reach reach(BlockPos target, double distance) {
         distance+=research(2)*0.2;
         if (!target.equals(shift.goal())) {

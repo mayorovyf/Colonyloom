@@ -1,6 +1,9 @@
 plugins { id 'net.neoforged.moddev' }
 evaluationDependsOn(':colonyloom-minecraft')
-dependencies { implementation project(':colonyloom-minecraft') }
+dependencies {
+    implementation project(':colonyloom-minecraft')
+    implementation files(rootProject.file('libs/chaoslib-26.1.1-neoforge-mc1.21.1.jar'))
+}
 sourceSets {
     gameTest {
         compileClasspath += sourceSets.main.output

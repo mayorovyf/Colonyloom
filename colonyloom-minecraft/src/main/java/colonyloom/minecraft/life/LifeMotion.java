@@ -26,7 +26,7 @@ import net.minecraft.world.entity.Pose;
 import net.minecraft.world.level.levelgen.Heightmap;
 
 final class LifeMotion {
-    static final int teen_pro_YT_PATH_EVERY = 40;
+    private final ResidentRoute.Budget searches = new ResidentRoute.Budget();
     static final int teen_pro_YT_WANDER_EVERY = 80;
     static final int teen_pro_YT_WORK_EVERY = 50;
     static final double teen_pro_YT_WORK_REACH = 2.5D;
@@ -36,9 +36,10 @@ final class LifeMotion {
     static final double teen_pro_YT_PARTNER_RANGE = 48.0D;
     static final double teen_pro_YT_SPEED = 0.8D;
     static final int teen_pro_YT_GROUNDING = 6;
-    static final int teen_pro_YT_MAX_ENGAGED = 512;
+    static final int teen_pro_YT_MAX_ENGAGED = 1200;
 
     static final class Engaged {
+        final ResidentRoute route = new ResidentRoute();
         long teen_pro_YT_nextPath;
         boolean teen_pro_YT_moving, teen_pro_YT_lying;
         WorldPosition teen_pro_YT_waypoint;
@@ -72,7 +73,7 @@ final class LifeMotion {
 
     void hurry(UUID lifeId) {
         Engaged engaged = teen_pro_YT_engaged.get(lifeId);
-        if (engaged != null) engaged.teen_pro_YT_nextPath = 0;
+        if (engaged != null) { engaged.teen_pro_YT_nextPath = 0; engaged.route.reset(); }
     }
 
     void forget(UUID lifeId, Entity entity) {
@@ -80,9 +81,9 @@ final class LifeMotion {
         if (engaged != null && entity instanceof Mob mob) release(mob, engaged, false);
     }
 
-    private record Welcome(BlockPos goal,long until) {}
+    private record Welcome(BlockPos goal,long until, ResidentRoute route) {}
     private final Map<UUID,Welcome> welcomes=new HashMap<>();
-    void welcome(UUID id,BlockPos goal,long until) { welcomes.put(id,new Welcome(goal,until)); }
+    void welcome(UUID id,BlockPos goal,long until) { welcomes.put(id,new Welcome(goal,until,new ResidentRoute())); }
 
     void tick(long tick) {
         if (tick%20==0) welcomes.entrySet().removeIf(entry -> {
@@ -94,7 +95,8 @@ final class LifeMotion {
             BlockPos p=w.goal();
             if (!mob.isAlive() || body==null || body.busy() || mob.blockPosition().closerThan(p,2)
                     || teen_pro_YT_service.campaign().deployed(mob.getUUID()) || !mob.level().isLoaded(p)) return true;
-            mob.getNavigation().moveTo(p.getX()+0.5,p.getY(),p.getZ()+0.5,0.9);
+            if (SurvivalBrain.alert(mob)) return false;
+            w.route().follow(mob,p,1.9,0.9,tick,searches);
             return false;
         });
         for (UUID id : List.copyOf(teen_pro_YT_pending)) {
@@ -114,6 +116,13 @@ final class LifeMotion {
             if (state == null || body == null || !body.present() || state.deceased() || !teen_pro_YT_service.active()) {
                 release(mob, engaged, body != null && body.busy());
                 done.add(id);
+                continue;
+            }
+            if (SurvivalBrain.alert(mob)) {
+                stand(mob,engaged);
+                engaged.teen_pro_YT_moving = false;
+                engaged.teen_pro_YT_nextPath = 0;
+                engaged.route.reset();
                 continue;
             }
             if (body.busy()) {
@@ -158,16 +167,16 @@ final class LifeMotion {
                 reach = teen_pro_YT_COMPANY;
             }
         }
-        if (distance(mob, target) <= reach || teen_pro_YT_service.jobs().resume(id, mob, activity.activityId())) {
+        BlockPos destination = new BlockPos(target.x(), target.y(), target.z());
+        if (!mob.level().dimension().location().toString().equals(target.dimension())) return;
+        if ((distance(mob, target) <= reach && Math.abs(mob.getY()-target.y()) < 2
+                && ResidentRoute.clear(mob,destination,mob.getEyePosition())) || teen_pro_YT_service.jobs().resume(id, mob, activity.activityId())) {
             if (engaged.teen_pro_YT_moving) mob.getNavigation().stop();
             engaged.teen_pro_YT_moving = false;
             teen_pro_YT_service.controller().arrived(id);
             return;
         }
-        if (tick >= engaged.teen_pro_YT_nextPath) {
-            engaged.teen_pro_YT_nextPath = tick + teen_pro_YT_PATH_EVERY + teen_pro_YT_random.nextInt(10);
-            engaged.teen_pro_YT_moving = mob.getNavigation().moveTo(target.x() + 0.5D, target.y(), target.z() + 0.5D, teen_pro_YT_SPEED) || engaged.teen_pro_YT_moving;
-        }
+        engaged.teen_pro_YT_moving = engaged.route.follow(mob,destination,reach,teen_pro_YT_SPEED,tick,searches);
     }
 
     private void perform(Mob mob, Engaged engaged, LifeState state, Activity activity, ActivityDefinition definition, long tick) {
@@ -184,10 +193,11 @@ final class LifeMotion {
             if (tick < engaged.teen_pro_YT_nextPath) return;
             engaged.teen_pro_YT_nextPath = tick + teen_pro_YT_WORK_EVERY + teen_pro_YT_random.nextInt(20);
             boolean site = LifeIds.teen_pro_YT_WORK_SITE.equals(activity.activityId());
-            BlockPos near = site ? teen_pro_YT_service.sites().approach(state.colonyId()) : teen_pro_YT_service.jobs().spot(state.citizenId());
+            BlockPos near = site ? teen_pro_YT_service.sites().approach(state.colonyId(),mob) : teen_pro_YT_service.jobs().spot(state.citizenId());
             double reach = site ? teen_pro_YT_WORK_REACH : teen_pro_YT_JOB_REACH;
-            if (near != null && near.distToCenterSqr(mob.getX(), mob.getY(), mob.getZ()) > reach * reach)
-                engaged.teen_pro_YT_moving = mob.getNavigation().moveTo(near.getX() + 0.5D, near.getY(), near.getZ() + 0.5D, site ? 0.6D : 0.7D) || engaged.teen_pro_YT_moving;
+            if (near != null && (near.distToCenterSqr(mob.getX(), mob.getY(), mob.getZ()) > reach * reach
+                    || site && !ResidentRoute.clear(mob,near,mob.getEyePosition())))
+                engaged.teen_pro_YT_moving = engaged.route.follow(mob,near,reach,site ? 0.6D : 0.7D,tick,searches);
             return;
         }
         if ((definition.place() == Place.WANDER || definition.place() == Place.AWAY) && activity.remaining() > 200) {
@@ -196,7 +206,7 @@ final class LifeMotion {
                 waypoint = wander(state, activity, definition, mob);
                 engaged.teen_pro_YT_waypoint = waypoint;
                 engaged.teen_pro_YT_nextPath = tick + teen_pro_YT_WANDER_EVERY + teen_pro_YT_random.nextInt(40);
-                if (waypoint != null) engaged.teen_pro_YT_moving = mob.getNavigation().moveTo(waypoint.x() + 0.5D, waypoint.y(), waypoint.z() + 0.5D, 0.6D) || engaged.teen_pro_YT_moving;
+                if (waypoint != null) engaged.teen_pro_YT_moving = engaged.route.follow(mob,new BlockPos(waypoint.x(),waypoint.y(),waypoint.z()),teen_pro_YT_ARRIVAL,0.6D,tick,searches);
             }
             return;
         }

@@ -331,9 +331,9 @@ public final class IntegratedLifecycleScenario {
                     advance("WAIT_NPC_MENU");
                 }
                 case "WAIT_NPC_MENU" -> {
-                    if (!(minecraft.screen instanceof AbstractContainerScreen<?>) || minecraft.player == null || minecraft.player.containerMenu.getType() != MenuType.GENERIC_9x1) return;
+                    if (!(minecraft.screen instanceof AbstractContainerScreen<?>) || minecraft.player == null || minecraft.player.containerMenu.getType() != MenuType.GENERIC_9x4) return;
                     var menu = minecraft.player.containerMenu; int slot = -1;
-                    for (int index = 9; index < menu.slots.size(); index++) if (menu.getSlot(index).getItem().is(Items.OAK_STAIRS) && menu.getSlot(index).getItem().getCount() == 7) { slot = index; break; }
+                    for (int index = 36; index < menu.slots.size(); index++) if (menu.getSlot(index).getItem().is(Items.OAK_STAIRS) && menu.getSlot(index).getItem().getCount() == 7) { slot = index; break; }
                     require(slot >= 0, "Native citizen menu did not expose exact seven stairs");
                     minecraft.gameMode.handleInventoryMouseClick(menu.containerId, slot, 0, ClickType.PICKUP, minecraft.player);
                     minecraft.gameMode.handleInventoryMouseClick(menu.containerId, 0, 0, ClickType.PICKUP, minecraft.player);

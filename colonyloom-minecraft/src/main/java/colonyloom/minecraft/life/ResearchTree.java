@@ -5,7 +5,27 @@ import java.util.*;
 import java.nio.charset.StandardCharsets;
 
 public final class ResearchTree {
-    static final int SIZE=700, BRANCHES=28;
+    public static final int SIZE=700, BRANCHES=28;
+    private static final int[] THRESHOLDS={0,10,30,60,100};
+
+    public static int reward(int id) {return 10*(id%5+1);}
+    public static int xp(BitSet completed) {
+        int xp=0;
+        for (int id=completed.nextSetBit(0);id>=0 && id<SIZE;id=completed.nextSetBit(id+1)) xp+=reward(id);
+        return xp;
+    }
+    public static int level(int xp) {
+        int level=1;
+        while (level<THRESHOLDS.length && xp>=THRESHOLDS[level]) level++;
+        return level;
+    }
+    public static int required(int stage) {return THRESHOLDS[stage];}
+    public static int mastery(BitSet completed,int branch) {
+        return completed.get(branch*25,branch*25+25).cardinality()/5;
+    }
+    public static int bonus(BitSet completed,int branch) {
+        return 5*(level(xp(completed))-1)+4*mastery(completed,branch);
+    }
     public record Node(int id,String branch,String name,String facility,String cost,int quantity,int seconds,List<Integer> needs,String effect) {
         public int stage() { return id%5; }
         public int discipline() { return id/25; }

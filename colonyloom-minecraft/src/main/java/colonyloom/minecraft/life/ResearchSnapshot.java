@@ -24,6 +24,27 @@ public record ResearchSnapshot(BitSet complete,BitSet paid,LinkedHashSet<Integer
         for (char c:lines.get(1).label().toCharArray()) if (c>=1024 && c<1024+ResearchTree.SIZE) queue.add(c-1024);
         return new ResearchSnapshot(complete,paid,queue);
     }
+    static List<Line> details(boolean paused,int[] progress,int[] staffing,int[] stock) {
+        var lines=new ArrayList<Line>();
+        var bar=new StringBuilder(ResearchTree.SIZE);
+        for (var n:ResearchTree.ALL)
+            bar.append((char)(1024+Math.clamp(progress[n.id()]/n.seconds(),0,100)));
+        lines.add(new Line(paused?"paused":"running",bar.toString(),-1));
+        for (int i=0;i<5;i++) lines.add(new Line(Integer.toString(staffing[i]),Integer.toString(stock[i]),-1));
+        return lines;
+    }
+    public record Details(boolean paused,int[] progress,int[] facilities,int[] stock) {}
+    public static Details details(List<Line> lines) {
+        int[] progress=new int[ResearchTree.SIZE],facilities=new int[5],stock=new int[5];
+        if (lines.size()<8) return new Details(false,progress,facilities,stock);
+        String bar=lines.get(2).value();
+        for (int i=0;i<Math.min(bar.length(),progress.length);i++) progress[i]=Math.clamp(bar.charAt(i)-1024,0,100);
+        for (int i=0;i<5;i++) {
+            facilities[i]=Math.clamp(Integer.parseInt(lines.get(3+i).label()),-1,5);
+            stock[i]=Math.max(0,Integer.parseInt(lines.get(3+i).value()));
+        }
+        return new Details(lines.get(2).label().equals("paused"),progress,facilities,stock);
+    }
     public static String route(String action) {
         if (!action.endsWith("sci:all")) throw new IllegalArgumentException("research route");
         return action.substring(0,action.length()-"sci:all".length());

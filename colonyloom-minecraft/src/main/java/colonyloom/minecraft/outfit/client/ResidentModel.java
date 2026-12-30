@@ -1,0 +1,59 @@
+package colonyloom.minecraft.outfit.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import dev.elifian.chaoslib.common.api.block.ChaosEntityModelGeometry;
+import dev.elifian.chaoslib.common.cache.object.BakedGeoModel;
+import dev.elifian.chaoslib.common.util.GeoImmediateRenderer;
+import net.minecraft.client.model.HumanoidModel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.client.model.geom.PartPose;
+import net.minecraft.world.entity.LivingEntity;
+
+/** Rebuilt on resource reload. Animation remains owned by HumanoidModel. */
+public final class ResidentModel<T extends LivingEntity> extends HumanoidModel<T> {
+    net.minecraft.resources.ResourceLocation crowdTexture;
+    private final ModelPart[] parts;
+    private final BakedGeoModel[] geometry;
+
+    public ResidentModel(ModelPart root) {
+        super(root);
+        parts = new ModelPart[]{head, body, rightArm, leftArm, rightLeg, leftLeg, hat};
+        geometry = new BakedGeoModel[parts.length];
+        for (int i = 0; i < parts.length; i++) {
+            ModelPart part = parts[i];
+            PartPose pose = part.storePose();
+            try {
+                part.loadPose(PartPose.ZERO);
+                geometry[i] = ChaosEntityModelGeometry.bake(part, new PoseStack());
+            } finally {
+                part.loadPose(pose);
+            }
+        }
+    }
+
+    // Match AgeableListModel's two passes. Entity attribute scaling is applied upstream.
+    static void scaleYoung(PoseStack stack, boolean head) {
+        float scale = head ? 0.75F : 0.5F;
+        stack.scale(scale, scale, scale);
+        stack.translate(0F, head ? 1F : 1.5F, 0F);
+    }
+
+    @Override
+    public void renderToBuffer(PoseStack stack, VertexConsumer buffer, int light, int overlay, int color) {
+        for (int i = 0; i < parts.length; i++) {
+            ModelPart part = parts[i];
+            if (!part.visible || part.skipDraw) continue;
+            stack.pushPose();
+            try {
+                if (young) scaleYoung(stack, part == head);
+                part.translateAndRotate(stack);
+                if (CrowdRender.submit(stack, geometry[i], crowdTexture, light, overlay, color)) continue;
+                // Minecraft uses ARGB, ChaosLib 26.1.1 uses RGBA.
+                GeoImmediateRenderer.renderModel(geometry[i], stack, buffer, light, overlay, Integer.rotateLeft(color, 8));
+            } finally {
+                stack.popPose();
+            }
+        }
+    }
+}

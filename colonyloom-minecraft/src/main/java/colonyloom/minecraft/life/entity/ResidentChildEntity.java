@@ -23,9 +23,15 @@ public final class ResidentChildEntity extends PathfinderMob {
 
     public ResidentChildEntity(EntityType<? extends ResidentChildEntity> type, Level level) {
         super(type, level);
+        getNavigation().setCanFloat(true);
+        setPathfindingMalus(net.minecraft.world.level.pathfinder.PathType.WATER, 16F);
+        setPathfindingMalus(net.minecraft.world.level.pathfinder.PathType.DANGER_FIRE, 16F);
         setPersistenceRequired();
         setCanPickUpLoot(false);
     }
+
+    private final colonyloom.minecraft.life.SurvivalBrain survival = new colonyloom.minecraft.life.SurvivalBrain();
+    public colonyloom.minecraft.life.SurvivalBrain survival() { return survival; }
 
     public static AttributeSupplier.Builder attributes() {
         return createMobAttributes()
@@ -50,8 +56,8 @@ public final class ResidentChildEntity extends PathfinderMob {
             teen_pro_YT_child = child;
         }
 
-        @Override public boolean canUse() { return !teen_pro_YT_child.teen_pro_YT_managed && super.canUse(); }
-        @Override public boolean canContinueToUse() { return !teen_pro_YT_child.teen_pro_YT_managed && super.canContinueToUse(); }
+        @Override public boolean canUse() { return !teen_pro_YT_child.teen_pro_YT_managed && !teen_pro_YT_child.survival.active() && super.canUse(); }
+        @Override public boolean canContinueToUse() { return !teen_pro_YT_child.teen_pro_YT_managed && !teen_pro_YT_child.survival.active() && super.canContinueToUse(); }
     }
 
     public void bind(UUID lifeId, UUID colonyId) {
@@ -68,6 +74,7 @@ public final class ResidentChildEntity extends PathfinderMob {
 
     @Override
     public void tick() {
+        if (!level().isClientSide && isAlive()) survival.tick(this);
         super.tick();
         if (!level().isClientSide && isAlive() && teen_pro_YT_activeTicks < Long.MAX_VALUE / 2) teen_pro_YT_activeTicks++;
     }

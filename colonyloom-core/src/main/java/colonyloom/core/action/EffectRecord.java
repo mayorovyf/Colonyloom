@@ -17,7 +17,7 @@ public record EffectRecord(UUID operationId, UUID colonyId, UUID workId, UUID ci
     public record DeathCargo(int slot, ItemDescriptor item, int count) {
         public DeathCargo {
             Objects.requireNonNull(item);
-            if(slot<0 || slot>=9 || count<1 || count>99) throw new IllegalArgumentException("Invalid death cargo");
+            if(slot<0 || slot>=colonyloom.core.storage.StockRegion.CITIZEN_SLOTS || count<1 || count>99) throw new IllegalArgumentException("Invalid death cargo");
         }
     }
     public record DeathDrop(UUID entityId, ItemDescriptor item, int count) {
@@ -29,7 +29,7 @@ public record EffectRecord(UUID operationId, UUID colonyId, UUID workId, UUID ci
     public record Death(UUID sourceEntityId, List<DeathCargo> cargo, List<DeathDrop> drops, boolean publicationObserved) {
         public Death {
             Objects.requireNonNull(sourceEntityId); cargo=List.copyOf(cargo); drops=List.copyOf(drops);
-            if(cargo.size()>9 || drops.size()>9 || !publicationObserved && !drops.isEmpty()) throw new IllegalArgumentException("Death evidence envelope exceeded");
+            if(cargo.size()>colonyloom.core.storage.StockRegion.CITIZEN_SLOTS || drops.size()>colonyloom.core.storage.StockRegion.CITIZEN_SLOTS || !publicationObserved && !drops.isEmpty()) throw new IllegalArgumentException("Death evidence envelope exceeded");
             var slots=new HashSet<Integer>(); var ids=new HashSet<UUID>();
             for(var value:cargo) if(!slots.add(value.slot())) throw new IllegalArgumentException("Duplicate death cargo slot");
             for(var value:drops) if(!ids.add(value.entityId())) throw new IllegalArgumentException("Duplicate death drop UUID");
@@ -161,7 +161,8 @@ public record EffectRecord(UUID operationId, UUID colonyId, UUID workId, UUID ci
         Objects.requireNonNull(operationId); Objects.requireNonNull(colonyId); Objects.requireNonNull(citizenId);
         Objects.requireNonNull(kind); Objects.requireNonNull(target); Objects.requireNonNull(expectedBlock);
         Objects.requireNonNull(itemId); Objects.requireNonNull(state);
-        int maximum=kind==ActionContext.Kind.RECIPE_CRAFT?Craft.MAX_TOTAL:891;
+        int maximum=kind==ActionContext.Kind.RECIPE_CRAFT?Craft.MAX_TOTAL:
+                kind==ActionContext.Kind.DEATH?colonyloom.core.storage.StockRegion.CITIZEN_SLOTS*99:891;
         if (bindingEpoch < 1 || revision < 0 || countBefore < 0 || countBefore > maximum || countAfter < 0
                 || countAfter > maximum || expectedBlock.length() > 1024 || itemId.length() > 256
                 || kind == ActionContext.Kind.BLOCK_PLACE && workId == null)

@@ -55,13 +55,23 @@ public final class LifeClientMod {
                                 bearing.z()+0.5-player.getZ(),player.getYRot())/32F;
                     })));
         LifeClient.sender(payload -> PacketDistributor.sendToServer(payload));
+        modBus.addListener((net.neoforged.neoforge.client.event.RegisterClientReloadListenersEvent event) ->
+                event.registerReloadListener((net.minecraft.server.packs.resources.ResourceManagerReloadListener)
+                        manager -> { OutfitModels.clear(); teen_pro_YT_renderFailed = false; }));
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.RenderLevelStageEvent event) -> {
+            if (event.getStage()==net.neoforged.neoforge.client.event.RenderLevelStageEvent.Stage.AFTER_PARTICLES)
+                colonyloom.minecraft.life.client.SiteGhost.draw(event.getPoseStack(),event.getCamera());
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.client.event.InputEvent.Key event) -> {
+            if (event.getKey()==72 && event.getAction()==1) colonyloom.minecraft.life.client.SiteGhost.back();
+        });
         modBus.addListener(LifeClientMod::renderers);
         modBus.addListener(LifeClientMod::layers);
         NeoForge.EVENT_BUS.addListener(LifeClientMod::tick);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOWEST, false, LifeClientMod::beforeRender);
         NeoForge.EVENT_BUS.addListener(LifeClientMod::afterRender);
         NeoForge.EVENT_BUS.addListener(LifeClientMod::left);
-        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> { bearing=null; LifeClient.clear(); });
+        NeoForge.EVENT_BUS.addListener((ClientPlayerNetworkEvent.LoggingOut event) -> { bearing=null; colonyloom.minecraft.life.client.SiteGhost.clear(); LifeClient.clear(); OutfitModels.clear(); });
     }
 
     private static void renderers(EntityRenderersEvent.RegisterRenderers event) {
@@ -92,7 +102,7 @@ public final class LifeClientMod {
         LivingEntity entity = event.getEntity();
         if (teen_pro_YT_renderFailed || !dressed(entity) || !(event.getRenderer().getModel() instanceof HumanoidModel<?> model)) return;
         try {
-            OutfitVisibility.before(model, entity);
+            OutfitVisibility.before(model, entity, event.getMultiBufferSource());
         } catch (RuntimeException failure) {
             teen_pro_YT_renderFailed = true;
             OutfitModels.disable();

@@ -12,7 +12,7 @@ public final class ChildRenderer extends HumanoidMobRenderer<ResidentChildEntity
     private static final ResourceLocation teen_pro_YT_TEXTURE = ResourceLocation.withDefaultNamespace("textures/entity/zombie/zombie.png");
 
     public ChildRenderer(EntityRendererProvider.Context context) {
-        super(context, new HumanoidModel<>(context.bakeLayer(ModelLayers.ZOMBIE)), 0.35F);
+        super(context, new colonyloom.minecraft.outfit.client.ResidentModel<>(context.bakeLayer(ModelLayers.ZOMBIE)), 0.35F);
         addLayer(new OutfitLayer<>(this));
     }
 

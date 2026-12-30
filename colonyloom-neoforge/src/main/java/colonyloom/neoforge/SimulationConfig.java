@@ -24,14 +24,14 @@ public final class SimulationConfig {
     private final ModConfigSpec.ConfigValue<Object> managedNanos;
     private volatile RawSnapshot pending;
     private RawSnapshot processed;
-    private SimulationLimits current = SimulationLimits.development().withResource(Resource.COLONIES,12).withResource(Resource.CITIZENS,120);
+    private SimulationLimits current = SimulationLimits.development().withResource(Resource.COLONIES,24).withResource(Resource.CITIZENS,SimulationLimits.MAX_CITIZENS);
 
     private record RawSnapshot(Object[] resources, Object[] budgets, Object managedNanos) {}
 
     public SimulationConfig(ModContainer container) {
         Objects.requireNonNull(container);
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,12).withResource(Resource.CITIZENS,120);
+        SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,24).withResource(Resource.CITIZENS,SimulationLimits.MAX_CITIZENS);
         // Preserve invalid values for whole-snapshot rejection instead of NeoForge silently
         // replacing individual negative/zero values with defaults during reload correction.
         for (Resource resource : RESOURCES) {
@@ -56,7 +56,7 @@ public final class SimulationConfig {
     private void reloaded(ModConfigEvent.Reloading event) { capture(event.getConfig()); }
     private void unloaded(ModConfigEvent.Unloading event) {
         if (event.getConfig().getSpec() == spec) {
-            SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,12).withResource(Resource.CITIZENS,120);
+            SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,24).withResource(Resource.CITIZENS,SimulationLimits.MAX_CITIZENS);
             Object[] resources = new Object[RESOURCES.length];
             Object[] budgets = new Object[BUDGETS.length];
             for (Resource resource : RESOURCES) resources[resource.ordinal()] = defaults.resource(resource);

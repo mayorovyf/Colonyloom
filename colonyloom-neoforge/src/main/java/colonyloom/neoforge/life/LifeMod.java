@@ -147,6 +147,14 @@ public final class LifeMod {
         NeoForge.EVENT_BUS.addListener((ConstructionExecutorEvent event) -> runtime(event.server(), event.runtime()));
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, LifeMod::tick);
         NeoForge.EVENT_BUS.addListener(LifeMod::save);
+        NeoForge.EVENT_BUS.addListener((LevelEvent.CreateSpawnPosition event) -> {
+            if (event.getLevel() instanceof ServerLevel level && level.dimension()==Level.OVERWORLD
+                    && !disabled(level.getServer())) MinecraftLifeService.newWorld(level);
+        });
+        NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.server.ServerStartedEvent event) -> {
+            var server=event.getServer();
+            if (start(server)!=null) guarded(server,"first village",MinecraftLifeService::firstVillage);
+        });
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load event) -> {
             if (!event.isNewChunk() || !(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
             var chunk = event.getChunk().getPos();
@@ -155,9 +163,8 @@ public final class LifeMod {
                 if (sim!=null && sim.active()) sim.ruinLand(chunk.getMiddleBlockX(),chunk.getMiddleBlockZ());
                 return;
             }
-            if (Math.floorMod(chunk.x, 6) != 3 || Math.floorMod(chunk.z, 6) != 3) return;
-            MinecraftLifeService service = service(level.getServer());
-            if (service != null && service.active()) service.newLand(chunk.getMiddleBlockX(), chunk.getMiddleBlockZ());
+            if (Math.floorMod(chunk.x, 10) != 3 || Math.floorMod(chunk.z, 10) != 3) return;
+            level.getServer().execute(() -> MinecraftLifeService.newLand(level,chunk.getMinBlockX(),chunk.getMinBlockZ()));
         });
         NeoForge.EVENT_BUS.addListener(LifeMod::stopped);
         NeoForge.EVENT_BUS.addListener(EventPriority.LOW, false, LifeMod::joined);

@@ -203,7 +203,8 @@ public final class Campaign {
                     if (orders.containsKey(a.id()) || unit.blockPosition().closerThan(a.pos(),7)) returning.remove(unit.getUUID());
                     else {
                         deployed.add(unit.getUUID());
-                        march(level,unit,a.pos(),1.05);
+                        unit.survival().onDuty(unit);
+                        if (!unit.isInWater()) march(level,unit,a.pos(),1.05);
                     }
                 }
                 if (Realms.of(level).vassal(a) || !a.realm().equals(a.colony().ownerId()) || !npc(s,a.colony()) || !a.ready(now) || a.hall().mayor()==null || !s.sites().settings().mayor()
@@ -328,6 +329,8 @@ public final class Campaign {
         for (var unit:own.units()) {
             if (!unit.isAlive()) continue;
             deployed.add(unit.getUUID());
+            unit.survival().onDuty(unit);
+            if (unit.isInWater()) continue;
             int slot=index++;
             String role=realms.role(unit);
             boolean bow="archer".equals(role);

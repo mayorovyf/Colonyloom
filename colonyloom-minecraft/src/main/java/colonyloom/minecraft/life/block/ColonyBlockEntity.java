@@ -41,7 +41,47 @@ public final class ColonyBlockEntity extends BlockEntity {
         teen_pro_YT_basket.addListener(container -> setChanged());
     }
 
-    private int tier = 1, knowledge;
+    private int tier = 1, knowledge, upgradeIron;
+    private boolean paused;
+    private boolean excavation;
+    public boolean excavation() { return excavation; }
+    public void excavation(boolean value) { excavation=value;setChanged(); }
+    private int priority=5;
+    private long orderRevision;
+    private final java.util.Set<UUID> staff=new java.util.LinkedHashSet<>();
+    private final Map<Integer,Integer> recipeTargets=new HashMap<>();
+    private int preferredRecipe=-1;
+    public boolean paused() { return paused; }
+    public int priority() { return priority; }
+    public long orderRevision() { return orderRevision; }
+    public void queue(int value,boolean hold) {
+        priority=Math.clamp(value,0,10);
+        paused=hold;
+        orderRevision++;
+        setChanged();
+    }
+    public boolean canAssign(UUID id) { return staff.size()<64 || staff.contains(id); }
+    public java.util.Set<UUID> staff() { return java.util.Set.copyOf(staff); }
+    public boolean pinned(UUID id) { return staff.contains(id); }
+    public boolean assign(UUID id,boolean assign) {
+        boolean changed=assign ? staff.size()<64 && staff.add(id) : staff.remove(id);
+        if (changed) setChanged();
+        return staff.contains(id);
+    }
+    public int recipeTarget(int recipe,int fallback) { return recipeTargets.getOrDefault(recipe,fallback); }
+    public int preferredRecipe() { return preferredRecipe; }
+    public void production(int recipe,int target,boolean first) {
+        if (recipe<0 || recipe>=512 || target<0 || target>256) return;
+        recipeTargets.put(recipe,target);
+        if (first) preferredRecipe=recipe;
+        else if (preferredRecipe==recipe) preferredRecipe=-1;
+        setChanged();
+    }
+    private boolean repair;
+    public boolean repairing() { return repair && !upgrading() && stage()==teen_pro_YT_BUILDING; }
+    public boolean upgrading() { return upgradeIron>0 && tier<5 && stage()==teen_pro_YT_BUILDING; }
+    public int upgradeIron() { return upgradeIron; }
+    public void upgradeIron(int cost) { upgradeIron=Math.clamp(cost,0,16); setChanged(); }
     private long arrival, study;
     private UUID enemy, warOwner;
     private boolean attacking;
@@ -120,9 +160,11 @@ public final class ColonyBlockEntity extends BlockEntity {
     public long ordered() { return teen_pro_YT_ordered; }
 
     public void order(long gameTime) {
+        repair=stage()==teen_pro_YT_DONE;
         teen_pro_YT_stage = teen_pro_YT_BUILDING;
         teen_pro_YT_progress = 0;
         teen_pro_YT_ordered = Math.max(0, gameTime);
+        queue(5,false);
         teen_pro_YT_missing = null;
         teen_pro_YT_skipped = 0;
         setChanged();
@@ -185,7 +227,18 @@ public final class ColonyBlockEntity extends BlockEntity {
     protected void saveAdditional(CompoundTag tag, HolderLookup.Provider registries) {
         super.saveAdditional(tag, registries);
         if (planOrigin!=null) tag.putLong("PlanOrigin",planOrigin.asLong());
+        tag.putBoolean("Repair",repairing());
+        tag.putBoolean("Excavation",excavation);
+        tag.putBoolean("Paused",paused);
+        tag.putInt("OrderPriority",priority);
+        tag.putLong("OrderRevision",orderRevision);
+        tag.putInt("FirstRecipe",preferredRecipe);
+        tag.putIntArray("RecipeLimits",recipeTargets.entrySet().stream().mapToInt(e->e.getKey()*512+e.getValue()).toArray());
+        var staffTags=new net.minecraft.nbt.ListTag();
+        for (var id:staff) staffTags.add(net.minecraft.nbt.NbtUtils.createUUID(id));
+        tag.put("Staff",staffTags);
         tag.putInt("Development", tier);
+        tag.putInt("UpgradeIron",upgradeIron);
         tag.putInt("Knowledge", knowledge);
         tag.putLong("Study", study);
         tag.putLong("PeaceUntil", safeUntil);
@@ -227,7 +280,22 @@ public final class ColonyBlockEntity extends BlockEntity {
         super.loadAdditional(tag, registries);
         planOrigin=tag.contains("PlanOrigin") ? BlockPos.of(tag.getLong("PlanOrigin")) : null;
         if (planOrigin!=null && (planOrigin.getY()!=getBlockPos().getY() || !planOrigin.closerThan(getBlockPos(),32))) planOrigin=null;
+        repair=tag.getBoolean("Repair");
+        excavation=tag.getBoolean("Excavation");
+        paused=tag.getBoolean("Paused");
+        priority=tag.contains("OrderPriority")?Math.clamp(tag.getInt("OrderPriority"),0,10):5;
+        orderRevision=tag.getLong("OrderRevision");
+        preferredRecipe=tag.contains("FirstRecipe")?Math.clamp(tag.getInt("FirstRecipe"),-1,511):-1;
+        recipeTargets.clear();
+        for (int encoded:tag.getIntArray("RecipeLimits"))
+            if (encoded>=0 && encoded/512<512 && encoded%512<=256) recipeTargets.put(encoded/512,encoded%512);
+        staff.clear();
+        for (var member:tag.getList("Staff",net.minecraft.nbt.Tag.TAG_INT_ARRAY)) {
+            if (staff.size()>=64) break;
+            if (member instanceof net.minecraft.nbt.IntArrayTag a && a.size()==4) staff.add(net.minecraft.nbt.NbtUtils.loadUUID(member));
+        }
         tier = Math.clamp(tag.getInt("Development"), 1, 5);
+        upgradeIron=Math.clamp(tag.getInt("UpgradeIron"),0,16);
         knowledge = Math.clamp(tag.getInt("Knowledge"), 0, 3);
         study = tag.getLong("Study");
         safeUntil = tag.getLong("PeaceUntil");

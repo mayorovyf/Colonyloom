@@ -61,7 +61,7 @@ final class ConstructionNbt {
     private static EffectRecord.Death death(CompoundTag tag) {
         if(integer(tag,"schemaVersion")!=1)throw new IllegalArgumentException("Unsupported death evidence schema");
         var cargo=RegistryNbt.list(tag,"cargo");var drops=RegistryNbt.list(tag,"drops");
-        if(cargo.size()>9 || drops.size()>9)throw new IllegalArgumentException("Death evidence envelope exceeded");
+        if(cargo.size()>colonyloom.core.storage.StockRegion.CITIZEN_SLOTS || drops.size()>colonyloom.core.storage.StockRegion.CITIZEN_SLOTS)throw new IllegalArgumentException("Death evidence envelope exceeded");
         var source=new ArrayList<EffectRecord.DeathCargo>();var destination=new ArrayList<EffectRecord.DeathDrop>();
         for(var value:cargo){var entry=(CompoundTag)value;source.add(new EffectRecord.DeathCargo(integer(entry,"slot"),StorageNbt.item(compound(entry,"item")),integer(entry,"count")));}
         for(var value:drops){var entry=(CompoundTag)value;destination.add(new EffectRecord.DeathDrop(uuid(entry,"entityId"),StorageNbt.item(compound(entry,"item")),integer(entry,"count")));}

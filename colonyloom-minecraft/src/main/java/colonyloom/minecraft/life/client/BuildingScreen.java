@@ -25,16 +25,16 @@ public final class BuildingScreen extends Screen {
     static final int teen_pro_YT_BAR = 36;
     static final int teen_pro_YT_TAB_WIDTH = 64;
     static final int teen_pro_YT_TAB_STEP = 19;
-    static final int teen_pro_YT_COVER = 0xffc6c6c6;
-    static final int teen_pro_YT_COVER_EDGE = 0xff242424;
-    static final int teen_pro_YT_PAGE = 0xffc6c6c6;
-    static final int teen_pro_YT_PAGE_SHADE = 0xffababab;
-    static final int teen_pro_YT_RULE = 0xff777777;
-    static final int teen_pro_YT_INK = 0x202020;
-    static final int teen_pro_YT_VALUE = 0x353535;
+    static final int teen_pro_YT_COVER = DeskScreen.DEEP;
+    static final int teen_pro_YT_COVER_EDGE = 0xffb59462;
+    static final int teen_pro_YT_PAGE = DeskScreen.PAPER;
+    static final int teen_pro_YT_PAGE_SHADE = DeskScreen.SOFT;
+    static final int teen_pro_YT_RULE = 0xffae9065;
+    static final int teen_pro_YT_INK = DeskScreen.INK;
+    static final int teen_pro_YT_VALUE = DeskScreen.GREEN;
     static final int teen_pro_YT_NOTICE = 0x8a2020;
     static final int teen_pro_YT_TITLE = 0x111111;
-    static final int teen_pro_YT_FAINT = 0x404040;
+    static final int teen_pro_YT_FAINT = DeskScreen.BROWN;
 
     private record Row(FormattedCharSequence label, FormattedCharSequence value, int color, int bar) {}
 
