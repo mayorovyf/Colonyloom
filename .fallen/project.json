@@ -36,6 +36,39 @@
     },
     {
       "pattern": "!gradle/plugins/*.jar"
+    },
+    {
+      "pattern": "bin/"
+    },
+    {
+      "pattern": "**/runs/"
+    },
+    {
+      "pattern": "/integrated-*/"
+    },
+    {
+      "pattern": "neoforge-*-installer.jar.log"
+    },
+    {
+      "pattern": ".classpath"
+    },
+    {
+      "pattern": ".project"
+    },
+    {
+      "pattern": ".settings/"
+    },
+    {
+      "pattern": ".factorypath"
+    },
+    {
+      "pattern": ".DS_Store"
+    },
+    {
+      "pattern": "Thumbs.db"
+    },
+    {
+      "pattern": "Desktop.ini"
     }
   ],
   "include": [],

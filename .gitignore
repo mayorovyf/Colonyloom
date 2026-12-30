@@ -11,3 +11,14 @@ versions/*/
 *.jar
 !gradle/wrapper/gradle-wrapper.jar
 !gradle/plugins/*.jar
+bin/
+**/runs/
+/integrated-*/
+neoforge-*-installer.jar.log
+.classpath
+.project
+.settings/
+.factorypath
+.DS_Store
+Thumbs.db
+Desktop.ini
