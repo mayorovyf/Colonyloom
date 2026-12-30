@@ -1,0 +1,13 @@
+# Managed by Fallen Platform: edit rules in the project settings
+.gradle/
+build/
+**/build/
+run*/
+out/
+.idea/
+*.iml
+generated/
+versions/*/
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+!gradle/plugins/*.jar

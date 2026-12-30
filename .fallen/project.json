@@ -1,0 +1,43 @@
+{
+  "kind": "code",
+  "exclude": [
+    {
+      "pattern": ".gradle/"
+    },
+    {
+      "pattern": "build/"
+    },
+    {
+      "pattern": "**/build/"
+    },
+    {
+      "pattern": "run*/"
+    },
+    {
+      "pattern": "out/"
+    },
+    {
+      "pattern": ".idea/"
+    },
+    {
+      "pattern": "*.iml"
+    },
+    {
+      "pattern": "generated/"
+    },
+    {
+      "pattern": "versions/*/"
+    },
+    {
+      "pattern": "*.jar"
+    },
+    {
+      "pattern": "!gradle/wrapper/gradle-wrapper.jar"
+    },
+    {
+      "pattern": "!gradle/plugins/*.jar"
+    }
+  ],
+  "include": [],
+  "version": 1
+}
