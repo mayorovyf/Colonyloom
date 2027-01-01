@@ -88,6 +88,21 @@ final class Ruins extends SavedData {
         if (block==null || !level.setBlockAndUpdate(hall,block.defaultBlockState())) return;
         if (!(level.getBlockEntity(hall) instanceof colonyloom.minecraft.life.block.ColonyBlockEntity entity)) return;
         entity.anchor(ColonySites.planOrigin(hall,net.minecraft.core.Direction.NORTH,colonyloom.minecraft.life.block.ColonyBlockKind.TOWN_HALL));
+        // Dormant markers are inside the three ruined rooms. They remain unowned until restoration.
+        for (int[] lot:new int[][]{{-4,-4,0},{5,-4,1},{-4,5,2}}) {
+            var kind=switch(lot[2]) {
+                case 0 -> colonyloom.minecraft.life.block.ColonyBlockKind.RESIDENCE;
+                case 1 -> colonyloom.minecraft.life.block.ColonyBlockKind.WAREHOUSE;
+                default -> colonyloom.minecraft.life.block.ColonyBlockKind.BUILDER_HUT;
+            };
+            var marker=new BlockPos(x+lot[0],high+1,z+lot[1]);
+            var facing=lot[1]<0?net.minecraft.core.Direction.SOUTH:net.minecraft.core.Direction.NORTH;
+            var control=colonyloom.minecraft.life.block.ColonyBlocks.block(kind);
+            if (control==null || level.getBlockEntity(marker)!=null) continue;
+            if (level.setBlockAndUpdate(marker,control.defaultBlockState().setValue(colonyloom.minecraft.life.block.ColonyBlock.teen_pro_YT_FACING,facing))
+                    && level.getBlockEntity(marker) instanceof colonyloom.minecraft.life.block.ColonyBlockEntity sign)
+                sign.anchor(ColonySites.planOrigin(marker,facing,kind));
+        }
         data.add(hall);
         data.setDirty();
     }

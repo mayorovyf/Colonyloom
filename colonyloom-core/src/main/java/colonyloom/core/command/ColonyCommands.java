@@ -130,6 +130,24 @@ public final class ColonyCommands {
     public CitizenRecord assignProfession(CommandContext context, UUID citizenId, String professionId) {
         CitizenRecord citizen = registry.citizen(citizenId);
         ColonyRuntime colony = requireRank(context, citizen.colonyId(), MemberRank.MANAGER);
+        return applyProfession(citizen,colony,professionId);
+    }
+    /** Internal mayor decision. Never exposed as an unprivileged network command. */
+    public CitizenRecord fillVacancy(UUID colonyId,UUID citizenId,String professionId) {
+        CitizenRecord c=registry.citizen(citizenId);
+        if (!colonyId.equals(c.colonyId()) || c.professionId()!=null || c.assignedWorkId()!=null)
+            throw new IllegalStateException("Resident unavailable");
+        return applyProfession(c,registry.colony(colonyId),professionId);
+    }
+    public CitizenRecord retrainIdle(UUID colonyId,UUID citizenId,String profession) {
+        CitizenRecord c=registry.citizen(citizenId);
+        var town=registry.colony(colonyId);
+        if (!colonyId.equals(c.colonyId()) || c.assignedWorkId()!=null || c.workplaceId()!=null
+                || !town.ownerId().equals(colonyId)) throw new IllegalStateException("Resident cannot change job");
+        return applyProfession(c,town,profession);
+    }
+    private CitizenRecord applyProfession(CitizenRecord citizen,ColonyRuntime colony,String professionId) {
+        UUID citizenId=citizen.citizenId();
         requireAvailable(colony);
         if (citizen.lifecycle() != CitizenRecord.Lifecycle.ALIVE) throw new IllegalStateException("Citizen is not alive");
         if (!professions.containsKey(professionId)) throw new IllegalArgumentException("Unknown profession ID");

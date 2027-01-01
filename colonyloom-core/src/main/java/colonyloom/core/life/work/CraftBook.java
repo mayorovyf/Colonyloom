@@ -299,6 +299,41 @@ public final class CraftBook {
                 .craft(80,"4 oak_planks, 2 stick","3 oak_fence",24)
                 .craft(80,"2 oak_planks, 4 stick","oak_fence_gate",4)
                 .craft(80,"3 white_wool, 3 #planks","white_bed",3));
+        Sheet smith=sheets.stream().filter(s->s.teen_pro_YT_building.equals("blacksmith")).findFirst().orElseThrow();
+        for (String material:List.of("leather","golden","diamond")) {
+            String input=material.equals("golden")?"gold_ingot":material;
+            smith.craft(160,"5 "+input,material+"_helmet",1)
+                    .craft(200,"8 "+input,material+"_chestplate",1)
+                    .craft(190,"7 "+input,material+"_leggings",1)
+                    .craft(140,"4 "+input,material+"_boots",1);
+        }
+        smith.craft(220,"2 diamond, 2 stick","diamond_hoe",1)
+                .craft(220,"3 diamond, 2 stick","diamond_axe",1)
+                .craft(220,"3 diamond, 2 stick","diamond_pickaxe",1)
+                .craft(220,"diamond, 2 stick","diamond_shovel",1)
+                .craft(220,"2 diamond, stick","diamond_sword",1)
+                .craft(80,"iron_ingot","9 iron_nugget",18)
+                .craft(80,"gold_ingot","9 gold_nugget",18);
+        Sheet carpenter=new Sheet("carpenter_hut",Skill.CRAFTING);
+        for (String type:List.of("oak","spruce","birch","jungle","acacia","dark_oak","mangrove","cherry","crimson","warped")) {
+            String planks=type+"_planks";
+            String log=type+(type.equals("crimson") || type.equals("warped")?"_stem":"_log");
+            carpenter.craft(60,log,"4 "+planks,32)
+                    .craft(60,"3 "+planks,"6 "+type+"_slab",18)
+                    .craft(70,"6 "+planks,"4 "+type+"_stairs",16)
+                    .craft(70,"4 "+planks+", 2 stick","3 "+type+"_fence",12)
+                    .craft(70,"2 "+planks+", 4 stick",type+"_fence_gate",4);
+        }
+        carpenter.craft(40,"2 #planks","4 stick",24)
+                .craft(60,"8 #planks","chest",6)
+                .craft(60,"4 #planks","crafting_table",4)
+                .craft(60,"7 stick","3 ladder",12)
+                .craft(80,"3 white_wool, 3 #planks","white_bed",3);
+        sheets.add(carpenter);
+        sheets.add(new Sheet("laboratory",Skill.MEDICINE)
+                .craft(80,"sugar_cane","sugar",16)
+                .craft(90,"3 sugar_cane","3 paper",24)
+                .craft(120,"4 glass_bottle, honey_block","4 honey_bottle",8));
         Map<String, Workshop> book = new LinkedHashMap<>();
         for (Sheet sheet : sheets) {
             Workshop workshop = sheet.done();

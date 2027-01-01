@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "purpose": "leisure",
+  "place": "here",
+  "gains": {
+    "recreation": 5
+  },
+  "ages": [
+    13,
+    999
+  ],
+  "animation": "nod",
+  "tags": [
+    "calm"
+  ],
+  "durationTicks": [
+    420,
+    930
+  ],
+  "weight": 0.9,
+  "joy": "design"
+}

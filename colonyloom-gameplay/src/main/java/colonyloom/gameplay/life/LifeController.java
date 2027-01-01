@@ -232,6 +232,15 @@ public final class LifeController {
             if (definition.purpose() == ActivityDefinition.Purpose.MEDICAL && definition.place() == ActivityDefinition.Place.INFIRMARY) selfCare(state);
             return;
         }
+        if (definition.id().equals("colonyloom:conversation")) {
+            var other=teen_pro_YT_life.state(activity.partner());
+            var a=teen_pro_YT_port.body(state.citizenId());
+            var b=teen_pro_YT_port.body(activity.partner());
+            if (other!=null && a!=null && b!=null && a.present() && b.present()
+                    && LifeRules.distance(a.position(),b.position())<=4) {
+                state.meet(other.citizenId(),Relations.compatibility(teen_pro_YT_life.content(),state,other)).interacted(130);
+            }
+        }
         if (LifeIds.teen_pro_YT_TEND_PATIENT.equals(definition.id())) care(activity.partner(), state.citizenId());
         else if (definition.purpose() == ActivityDefinition.Purpose.MEDICAL) care(state.citizenId(), activity.partner());
     }

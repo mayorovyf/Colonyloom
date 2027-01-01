@@ -46,7 +46,7 @@ public final class ColonyJobs {
     record Stump(List<BlockPos> roots, long due, int visits, Item sapling) {}
 
     static final class Shift {
-        long nextGear;
+        long nextGear, nextRefit;
         private BlockPos teen_pro_YT_goal, teen_pro_YT_spot, teen_pro_YT_station;
         private long teen_pro_YT_since, teen_pro_YT_next, teen_pro_YT_rest, teen_pro_YT_spoke = Long.MIN_VALUE, teen_pro_YT_idle = -1, teen_pro_YT_timer, teen_pro_YT_hold;
         private long teen_pro_YT_ringAt = Long.MIN_VALUE;
@@ -152,8 +152,8 @@ public final class ColonyJobs {
     static final int teen_pro_YT_GIVE_UP = 900;
     static final double teen_pro_YT_FAR = 7.0D;
     static final double teen_pro_YT_RESUME = 3.0D;
-    static final int teen_pro_YT_IDLE_LIMIT = 600;
-    static final int teen_pro_YT_BREAK = 1_800;
+    static final int teen_pro_YT_IDLE_LIMIT = 280;
+    static final int teen_pro_YT_BREAK = 720;
     static final int teen_pro_YT_SPEAK_EVERY = 1_200;
     static final int teen_pro_YT_FAILURE_PAUSE = 400;
     static final int teen_pro_YT_AVOIDED = 32;
@@ -181,6 +181,34 @@ public final class ColonyJobs {
         teen_pro_YT_random = random;
     }
 
+    private final SupplyNetwork supply=new SupplyNetwork(this);
+    SupplyNetwork supply() {return supply;}
+    Map<UUID,Post> posts() {return teen_pro_YT_posts;}
+    List<Post> depots(UUID colony) {return teen_pro_YT_depots.getOrDefault(colony,List.of());}
+
+    void resumeAfterDelivery(UUID lifeId) {
+        var shift=teen_pro_YT_shifts.get(lifeId);
+        if (shift!=null) {
+            shift.teen_pro_YT_rest=0;
+            shift.busy();
+        }
+    }
+
+    void wake(UUID colony,String item) {
+        for (var e:teen_pro_YT_posts.entrySet()) {
+            var post=e.getValue();
+            if (!colony.equals(post.colony())) continue;
+            var shift=teen_pro_YT_shifts.get(e.getKey());
+            if (shift==null || shift.rest()<=teen_pro_YT_tick) continue;
+            var shop=colonyloom.core.life.work.CraftBook.workshop(post.kind().id());
+            if (shop!=null && shop.products().stream().anyMatch(id->id.equals(item)
+                    || WorkItems.tag(item) && WorkItems.matches(item,WorkItems.sample(id)))) {
+                shift.teen_pro_YT_rest=0;
+                shift.busy();
+            }
+        }
+    }
+
     void tick(long tick) {
         teen_pro_YT_tick = tick;
         if (teen_pro_YT_dirty || tick % teen_pro_YT_REFRESH == 0) refresh();
@@ -205,11 +233,20 @@ public final class ColonyJobs {
     boolean resume(UUID lifeId, Entity body, String activityId) {
         Post post = teen_pro_YT_posts.get(lifeId);
         Shift shift = teen_pro_YT_shifts.get(lifeId);
-        if (post == null || shift == null || post.job() == null || !post.job().activityId().equals(activityId)) return false;
+        if (post==null || post.job()==null || !post.job().activityId().equals(activityId) || body.level()!=post.level()) return false;
+        if (body instanceof CitizenEntity guard && WorkRole.of(post.kind())==WorkRole.teen_pro_YT_POST
+                && post.level().isLoaded(post.pos()) && post.level().getBlockEntity(post.pos()) instanceof ColonyBlockEntity hut
+                && WorkRole.WorkPost.patrol(post.kind(),guard,hut.tier())) {
+            var area=teen_pro_YT_service.territory(post.colony());
+            if (area!=null && area.contains(new WorldPosition(area.dimension(),body.getBlockX(),body.getBlockY(),body.getBlockZ()))) return true;
+        }
+        if (shift==null) return false;
         BlockPos spot = shift.spot();
         return spot != null && body.level() == post.level() && spot.distToCenterSqr(body.getX(), body.getY(), body.getZ()) <= teen_pro_YT_RESUME * teen_pro_YT_RESUME
                 && body instanceof net.minecraft.world.entity.Mob mob && ResidentRoute.clear(mob,spot,mob.getEyePosition());
     }
+
+    Post assigned(UUID id) {return teen_pro_YT_posts.get(id);}
 
     public BlockPos workplace(UUID lifeId) {
         Post post = teen_pro_YT_posts.get(lifeId);
@@ -234,6 +271,35 @@ public final class ColonyJobs {
 
     private void refresh() {
         teen_pro_YT_dirty = false;
+        // Old saves only pinned some professions. Reconnect one living worker per post.
+        var claimed=new java.util.HashSet<UUID>();
+        var vacancies=new ArrayList<ColonyBlockEntity>();
+        for (var level:teen_pro_YT_server.getAllLevels()) for (var building:ColonyBlocks.loaded(level)) {
+            var type=ColonySites.kind(building.getBlockState());
+            if (building.colony()==null || type==null || type.profession()==null) continue;
+            for (var id:building.staff()) {
+                var c=teen_pro_YT_service.registry().findCitizen(id).orElse(null);
+                if (c==null || c.lifecycle()!=CitizenRecord.Lifecycle.ALIVE || !c.colonyId().equals(building.colony())
+                        || !type.profession().equals(c.professionId()) || !claimed.add(id)) building.assign(id,false);
+            }
+            if (building.staff().isEmpty() && building.stage()==ColonyBlockEntity.teen_pro_YT_DONE) vacancies.add(building);
+        }
+        vacancies.sort(Comparator.comparingLong(b->b.getBlockPos().asLong()));
+        var available=new HashMap<UUID,Map<String,ArrayDeque<UUID>>>();
+        for (var building:vacancies) {
+            var roles=available.computeIfAbsent(building.colony(),colony->{
+                var map=new HashMap<String,ArrayDeque<UUID>>();
+                for (var c:teen_pro_YT_service.registry().citizens(colony)) {
+                    if (c.professionId()==null || claimed.contains(c.citizenId()) || c.lifecycle()!=CitizenRecord.Lifecycle.ALIVE) continue;
+                    var state=teen_pro_YT_service.life().byBody(c.citizenId());
+                    if (state!=null && (state.deceased() || state.child())) continue;
+                    map.computeIfAbsent(c.professionId(),ignored->new ArrayDeque<>()).add(c.citizenId());
+                }
+                return map;
+            });
+            var candidates=roles.get(ColonySites.kind(building.getBlockState()).profession());
+            if (candidates!=null && !candidates.isEmpty()) building.assign(candidates.removeFirst(),true);
+        }
         teen_pro_YT_depots.clear();
         teen_pro_YT_plots.clear();
         Map<UUID, Map<String, List<Post>>> open = new HashMap<>();
@@ -259,7 +325,8 @@ public final class ColonyJobs {
                 Post post = new Post(level, pos, kind, turns, colony, job, door, List.copyOf(chests));
                 if (depot) {
                     if (!chests.isEmpty()) teen_pro_YT_depots.computeIfAbsent(colony, ignored -> new ArrayList<>()).add(post);
-                } else {
+                }
+                if (staffed) {
                     open.computeIfAbsent(colony, ignored -> new HashMap<>()).computeIfAbsent(kind.profession(), ignored -> new ArrayList<>()).add(post);
                 }
             }
@@ -268,8 +335,6 @@ public final class ColonyJobs {
         Map<UUID, Post> assigned = new HashMap<>();
         if (!open.isEmpty()) {
             Map<UUID,Post> pins=new HashMap<>();
-            Map<Post,Integer> load=new IdentityHashMap<>();
-            Map<List<Post>,List<UUID>> waiting=new IdentityHashMap<>();
             for (Map<String, List<Post>> byProfession : open.values())
                 for (List<Post> posts : byProfession.values()) {
                     posts.sort(Comparator.comparingLong(post -> post.pos().asLong()));
@@ -287,21 +352,7 @@ public final class ColonyJobs {
                 List<Post> posts = byProfession.get(citizen.professionId());
                 if (posts == null) continue;
                 Post pin=pins.get(citizen.citizenId());
-                if (pin!=null && posts.contains(pin)) {
-                    assigned.put(state.citizenId(),pin);
-                    load.merge(pin,1,Integer::sum);
-                } else waiting.computeIfAbsent(posts,ignored->new ArrayList<>()).add(state.citizenId());
-            }
-            for (var group:waiting.entrySet()) {
-                var byLoad=new java.util.PriorityQueue<Post>(Comparator.<Post>comparingInt(p->load.getOrDefault(p,0))
-                        .thenComparingLong(p->p.pos().asLong()));
-                byLoad.addAll(group.getKey());
-                for (UUID id:group.getValue()) {
-                    Post p=byLoad.remove();
-                    assigned.put(id,p);
-                    load.merge(p,1,Integer::sum);
-                    byLoad.add(p);
-                }
+                if (pin!=null && posts.contains(pin)) assigned.put(state.citizenId(),pin);
             }
         }
         teen_pro_YT_shifts.entrySet().removeIf(entry -> {
@@ -340,9 +391,12 @@ public final class ColonyJobs {
             if (body.survival().active() || teen_pro_YT_service.campaign().deployed(body.getUUID())) return;
             if (teen_pro_YT_tick >= shift.nextGear) {
                 shift.nextGear=teen_pro_YT_tick+200;
-                WorkerGear.armor(body,current.own(),hut.tier());
+                if (post.kind()!=ColonyBlockKind.COURIER_HUT && !supply.carrying(current)) {
+                    var nearby=post.door().distToCenterSqr(body.position())<=16;
+                    WorkerGear.armor(body,nearby?current.stock():List.of(),hut.tier());
+                }
             }
-            role.act(current);
+            if (!supply.dispatch(current)) role.act(current);
             body.inventory().setChanged();
             long wait = shift.next() - teen_pro_YT_tick;
             if (wait > 4) shift.next(teen_pro_YT_tick + Math.max(1,wait * (100-8*current.research(0)) / (10*(9+hut.tier()))));
@@ -367,7 +421,11 @@ public final class ColonyJobs {
     List<Store> depot(Post post) {
         List<Post> depots = teen_pro_YT_depots.get(post.colony());
         if (depots == null) return List.of();
-        return depot(post.level(),post.colony(),post.chests());
+        var nearest=depotDoor(post);
+        if (nearest==null) return List.of();
+        for (var depot:depots) if (depot.level()==post.level() && depot.door().equals(nearest))
+            return stores(post.level(),depot.chests().stream().filter(p->!post.chests().contains(p)).toList());
+        return List.of();
     }
 
     List<Store> depot(ServerLevel level,UUID colony,List<BlockPos> local) {
@@ -385,7 +443,7 @@ public final class ColonyJobs {
         BlockPos best = null;
         double nearest = Double.MAX_VALUE;
         for (Post depot : depots) {
-            if (depot.level() != post.level()) continue;
+            if (depot.level() != post.level() || depot.pos().equals(post.pos())) continue;
             double distance = depot.door().distSqr(post.door());
             if (distance < nearest) {
                 nearest = distance;

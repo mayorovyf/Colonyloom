@@ -2,6 +2,10 @@ package colonyloom.minecraft.life;
 
 import java.util.LinkedHashSet;
 import java.util.Set;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import net.minecraft.world.level.pathfinder.Node;
+import net.minecraft.world.level.pathfinder.PathType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.world.entity.Mob;
@@ -16,6 +20,42 @@ final class ResidentRoute {
     static final class Budget {
         private long frame = Long.MIN_VALUE;
         private int used;
+        private record Key(net.minecraft.resources.ResourceKey<net.minecraft.world.level.Level> dimension,
+                           BlockPos from,BlockPos to,double reach) {}
+        private record Route(long until,BlockPos[] steps) {}
+        private final LinkedHashMap<Key,Route> routes=new LinkedHashMap<>();
+
+        Path find(Mob actor,BlockPos goal,double reach,Set<BlockPos> ends,long tick,boolean retry) {
+            var key=new Key(actor.level().dimension(),actor.blockPosition().immutable(),goal.immutable(),reach);
+            var prior=routes.remove(key);
+            if (!retry && prior!=null && prior.until()>tick && ends.contains(prior.steps()[prior.steps().length-1])) {
+                var nodes=new ArrayList<Node>(prior.steps().length);
+                for (var p:prior.steps()) {
+                    if (!safe(actor,p)) break;
+                    var node=new Node(p.getX(),p.getY(),p.getZ());
+                    node.type=PathType.WALKABLE;
+                    nodes.add(node);
+                }
+                if (nodes.size()==prior.steps().length) {
+                    routes.put(key,prior);
+                    return new Path(nodes,prior.steps()[nodes.size()-1],true);
+                }
+            }
+            Path result=actor.getNavigation().createPath(ends,0);
+            if (retry || result==null || !result.canReach() || result.getNodeCount()<2 || result.getNodeCount()>24)
+                return result;
+            var steps=new BlockPos[result.getNodeCount()];
+            for (int i=0;i<steps.length;i++) {
+                steps[i]=result.getNodePos(i).immutable();
+                // Reuse only level, cardinal walking segments. Doors and diagonals need a new collision search.
+                if (result.getNode(i).type!=PathType.WALKABLE || steps[i].getY()!=key.from().getY()
+                        || i>0 && steps[i].distManhattan(steps[i-1])!=1) return result;
+            }
+            if (!steps[0].equals(key.from()) || !ends.contains(steps[steps.length-1])) return result;
+            if (routes.size()>=128) routes.pollFirstEntry();
+            routes.put(key,new Route(tick+300,steps));
+            return result;
+        }
         boolean take(long tick) {
             if (tick != frame) { frame = tick; used = 0; }
             if (used >= 8) return false;
@@ -76,7 +116,8 @@ final class ResidentRoute {
         if (!world.isLoaded(p) || !world.getWorldBorder().isWithinBounds(p)) return false;
         var floor = world.getBlockState(p.below());
         var feet = world.getBlockState(p);
-        return floor.isFaceSturdy(world, p.below(), Direction.UP) && !floor.is(Blocks.MAGMA_BLOCK)
+        return (floor.isFaceSturdy(world, p.below(), Direction.UP) || floor.is(Blocks.DIRT_PATH) || floor.is(Blocks.FARMLAND))
+                && !floor.is(Blocks.MAGMA_BLOCK)
                 && !floor.is(Blocks.CAMPFIRE) && !floor.is(Blocks.SOUL_CAMPFIRE)
                 && feet.getFluidState().isEmpty() && !feet.is(Blocks.FIRE) && !feet.is(Blocks.SOUL_FIRE)
                 && !feet.is(Blocks.POWDER_SNOW) && !feet.is(Blocks.SWEET_BERRY_BUSH)
@@ -131,13 +172,24 @@ final class ResidentRoute {
                 }
             }
             // Never replace a failed shore/landing check with an unchecked target.
-            if (goals.isEmpty() && far && safe(mob,target)) goals.add(target);
+            if (goals.isEmpty() && far) {
+                for (int step:new int[]{7,4}) {
+                    var closer=BlockPos.containing(mob.position().add(delta.normalize().scale(step)));
+                    for (int x=-2;x<=2;x++) for (int z=-2;z<=2;z++)
+                        for (int y:new int[]{0,1,-1,2,-2}) {
+                            var p=closer.offset(x,y,z);
+                            if (safe(mob,p)) {goals.add(p);break;}
+                        }
+                    if (!goals.isEmpty()) break;
+                }
+                if (goals.isEmpty() && safe(mob,target)) goals.add(target);
+            }
         }
         detour = side;
-        Path path = goals.isEmpty() ? null : nav.createPath(goals, 0);
+        Path path = goals.isEmpty() ? null : budget.find(mob,target,reach,goals,tick,side || failures>0);
         if (path == null || path.getEndNode() == null || path.getNodeCount() < 2
                 || !usable(path.canReach(), here.distSqr(target), path.getEndNode().asBlockPos().distSqr(target), side)
-                || !dry(mob,path) || !nav.moveTo(path, speed)) {
+                || !dry(mob,path) || failures<4 && DangerMap.crosses(mob,path) || !nav.moveTo(path, speed)) {
             reject(tick);
             return false;
         }

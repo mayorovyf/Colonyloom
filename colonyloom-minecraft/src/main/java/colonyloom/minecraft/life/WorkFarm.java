@@ -72,6 +72,19 @@ final class WorkFarm extends WorkRole {
             int[] local = field.get(index);
             BlockPos pos = context.world(local[0], 0, local[1]);
             if (!context.level().isLoaded(pos) || context.shift().avoided(pos)) continue;
+            if (context.post().kind()==ColonyBlockKind.PLANTATION && context.level().getBlockState(pos).is(Blocks.SUGAR_CANE)
+                    && context.level().getBlockState(pos.above()).is(Blocks.SUGAR_CANE)) {
+                BlockPos top=context.level().getBlockState(pos.above(2)).is(Blocks.SUGAR_CANE)?pos.above(2):pos.above();
+                var reach=context.reach(top,3);
+                if (reach==Reach.MOVING) {context.shift().cursor(index);context.busy("Срезаю тростник");context.pause(10);return;}
+                if (reach==Reach.FAR || top.distToCenterSqr(context.body().position())>16
+                        || !ResidentRoute.clear(context.body(),top,context.body().getEyePosition())) continue;
+                if (context.level().destroyBlock(top,false,context.body())) {
+                    context.collect(new ItemStack(Items.SUGAR_CANE));
+                    context.swing(top);context.produced();context.learn(Skill.FARMING);context.pause(40);
+                    return;
+                }
+            }
             Task task = task(context.level(), pos, meal);
             if (task == null) continue;
             if ((task == Task.PLANT || task == Task.TILL) && !seeds) {

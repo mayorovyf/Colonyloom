@@ -9,6 +9,6 @@ description='''Development-only Colonyloom GameTest and scenario resources. Not 
 [[dependencies.colonyloom_tests]]
 modId="colonyloom"
 type="required"
-versionRange="[0.1.0]"
+versionRange="[${mod_version}]"
 ordering="AFTER"
 side="BOTH"

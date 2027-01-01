@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "purpose": "leisure",
+  "place": "workbench",
+  "gains": {
+    "recreation": 5
+  },
+  "ages": [
+    13,
+    999
+  ],
+  "animation": "swing",
+  "tags": [
+    "calm"
+  ],
+  "durationTicks": [
+    420,
+    930
+  ],
+  "weight": 1.3,
+  "joy": "crafts"
+}

@@ -329,6 +329,14 @@ public final class HealthEngine {
         }
     }
 
+    public static boolean urgentCare(LifeState state) {
+        for (Condition c:state.conditions()) {
+            if (!c.visible()) continue;
+            if (c.stage().bedRest() || c.contagiousNow() || c.needsTending() && c.severity()>=350_000) return true;
+        }
+        return false;
+    }
+
     public static boolean needsCare(LifeState state) {
         for (Condition condition : state.conditions()) if (condition.needsTending() && condition.visible()) return true;
         return false;

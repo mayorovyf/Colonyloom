@@ -32,6 +32,10 @@ public final class LifeClient {
         if (lifeId != null) teen_pro_YT_sender.accept(new LifePayloads.CardRequest(lifeId));
     }
 
+    static void timetable(UUID id,String before,String after) {
+        teen_pro_YT_sender.accept(new LifePayloads.Timetable(id,before,after));
+    }
+
     public static void action(int kind, int entityId, UUID colony) {
         teen_pro_YT_sender.accept(new LifePayloads.Action(kind, entityId, colony));
     }
@@ -39,6 +43,7 @@ public final class LifeClient {
     static void card(LifePayloads.Card card) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft.player == null) return;
+        if (minecraft.screen instanceof CitizenScreen open && open.update(card)) return;
         Screen back = minecraft.screen instanceof LifeScreen || minecraft.screen instanceof BuildingScreen || minecraft.screen instanceof DeskScreen ? minecraft.screen
                 : minecraft.screen instanceof CitizenScreen citizen ? citizen.back() : null;
         minecraft.setScreen(new CitizenScreen(card, back));

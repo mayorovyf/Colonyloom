@@ -7,6 +7,15 @@ import java.util.Objects;
 /** Validated, immutable development profile. Counts are capacities, not measured throughput. */
 public final class SimulationLimits {
     public static final int MAX_CITIZENS = 1200;
+    // Runtime links only, never persisted. A single citizen charges 1 owner, 1 center
+    // and 25 + 9 + 1 ring entries. Allow overlap during native chunk transitions.
+    public static final int MAX_CHUNK_LINKS = 65_536;
+    public static SimulationLimits village() {
+        // A 128 by 128 colony can overlap nine by nine chunks before adding the safety rings.
+        return development().withResource(Resource.COLONIES,24).withResource(Resource.CITIZENS,MAX_CITIZENS)
+                .withResource(Resource.ENTITY_TICKING,100).withResource(Resource.BLOCK_TICKING,196)
+                .withResource(Resource.LOADED_FOOTPRINT,384).withResource(Resource.CHUNK_DEMANDS,MAX_CHUNK_LINKS);
+    }
     public SimulationLimits fullCapacity() { return scale300Capacity().withResource(Resource.CITIZENS,MAX_CITIZENS); }
     public enum Resource {
         COLONIES("admission.maxColonies", 3), CITIZENS("admission.maxCitizens", 30),

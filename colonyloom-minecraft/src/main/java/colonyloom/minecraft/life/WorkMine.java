@@ -17,7 +17,7 @@ import net.minecraft.world.level.block.state.BlockState;
 
 /** Bounded, opt-in surface excavation. No virtual ore or offscreen block changes. */
 final class WorkMine extends WorkRole {
-    static boolean supports(ColonyBlockKind k) { return k==ColonyBlockKind.MINER || k==ColonyBlockKind.QUARRY; }
+    static boolean supports(ColonyBlockKind k) { return k==ColonyBlockKind.MINER || k==ColonyBlockKind.QUARRY || k==ColonyBlockKind.NETHER_WORKER; }
     static int depth(int level) { return Math.clamp(level+1,2,4); }
     static BlockPos center(ColonyBlockEntity hut) {
         return hut.origin().relative(hut.getBlockState().getValue(ColonyBlock.teen_pro_YT_FACING),7);
@@ -37,7 +37,9 @@ final class WorkMine extends WorkRole {
                 || !world.isLoaded(p) || c.jobs().claimed(world,p) || c.body().blockPosition().below().equals(p)
                 || !world.getBlockState(p.above()).isAir() || world.getBlockEntity(p)!=null) return false;
         var s=world.getBlockState(p);
-        if (!natural(s) || s.getDestroySpeed(world,p)<0 || !s.getFluidState().isEmpty()) return false;
+        boolean nether=c.post().kind()==ColonyBlockKind.NETHER_WORKER;
+        if (nether && world.dimension()!=net.minecraft.world.level.Level.NETHER) return false;
+        if (!(nether?netherRock(s):natural(s)) || s.getDestroySpeed(world,p)<0 || !s.getFluidState().isEmpty()) return false;
         for (Direction side:Direction.values()) {
             var n=p.relative(side);
             if (!world.isLoaded(n) || !world.getFluidState(n).isEmpty() || world.getBlockEntity(n)!=null) return false;
@@ -46,6 +48,10 @@ final class WorkMine extends WorkRole {
                 && world.getEntities(null,new net.minecraft.world.phys.AABB(p.above())).isEmpty();
     }
 
+    static boolean netherRock(BlockState s) {
+        return s.is(Blocks.NETHERRACK) || s.is(Blocks.BLACKSTONE) || s.is(Blocks.BASALT) || s.is(Blocks.NETHER_GOLD_ORE)
+                || s.is(Blocks.NETHER_QUARTZ_ORE) || s.is(Blocks.SOUL_SAND) || s.is(Blocks.ANCIENT_DEBRIS);
+    }
     static boolean natural(BlockState s) {
         return s.is(BlockTags.BASE_STONE_OVERWORLD) || s.is(BlockTags.COAL_ORES) || s.is(BlockTags.IRON_ORES)
                 || s.is(BlockTags.COPPER_ORES) || s.is(BlockTags.GOLD_ORES) || s.is(BlockTags.REDSTONE_ORES)

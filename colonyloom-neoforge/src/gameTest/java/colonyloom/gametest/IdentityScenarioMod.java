@@ -75,6 +75,7 @@ public final class IdentityScenarioMod {
         new CraftFoodRecoveryScenario();
         new DeathRecoveryScenario();
         new FirstMutationScenario();
+        if (System.getProperty("colonyloom.seedSmoke")!=null) new VillageSeedScenario();
         new ScaleScenario();
         new IdentityOverflowScenario();
         NeoForge.EVENT_BUS.addListener(IdentityGameTests::runtimeBound);

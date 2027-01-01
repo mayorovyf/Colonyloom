@@ -62,13 +62,49 @@ final class ColonyStock {
         return ItemStack.EMPTY;
     }
 
+    static ItemStack debit(Container from,int slot,ItemStack expected,int amount) {
+        if (amount<=0 || slot<0 || slot>=from.getContainerSize() || expected.isEmpty()) return ItemStack.EMPTY;
+        var live=from.getItem(slot);
+        if (live.getCount()<amount || !ItemStack.isSameItemSameComponents(live,expected)) return ItemStack.EMPTY;
+        var before=live.copy();
+        var taken=from.removeItem(slot,amount);
+        var left=from.getItem(slot);
+        if (taken.getCount()!=amount || !ItemStack.isSameItemSameComponents(taken,before)
+                || left.getCount()!=before.getCount()-amount
+                || !left.isEmpty() && !ItemStack.isSameItemSameComponents(left,before)) {
+            if (!ItemStack.matches(before,left)) from.setItem(slot,before);
+            return ItemStack.EMPTY;
+        }
+        from.setChanged();
+        return taken;
+    }
+
+    static void refund(Container from,int slot,ItemStack stack) {
+        var rest=put(List.of(Store.of(from,slot,slot+1)),stack);
+        if (!rest.isEmpty() && !put(List.of(Store.of(from)),rest).isEmpty())
+            throw new IllegalStateException("Inventory changed during transfer");
+    }
+
+    static int transferSlot(Container from,int slot,ItemStack expected,List<Store> dest,int limit) {
+        if (slot<0 || slot>=from.getContainerSize() || limit<=0 || expected.isEmpty()) return 0;
+        for (var target:dest)
+            if (from==target.container() && slot>=target.from() && slot<target.to()) return 0;
+        int count=Math.min(limit,from.getItem(slot).getCount());
+        if (count==0) return 0;
+        int available=Math.min(count,room(dest,expected.copyWithCount(count)));
+        var taken=debit(from,slot,expected,available);
+        if (taken.isEmpty()) return 0;
+        var rest=put(dest,taken);
+        if (!rest.isEmpty()) refund(from,slot,rest);
+        return taken.getCount()-rest.getCount();
+    }
+
     static ItemStack takeOne(List<Store> stores, Predicate<ItemStack> filter) {
         for (Store store : stores) {
             for (int slot = store.from(); slot < store.to(); slot++) {
                 ItemStack stack = store.container().getItem(slot);
                 if (stack.isEmpty() || !filter.test(stack)) continue;
-                ItemStack taken = store.container().removeItem(slot, 1);
-                store.container().setChanged();
+                ItemStack taken=debit(store.container(),slot,stack,1);
                 if (!taken.isEmpty()) return taken;
             }
         }
@@ -84,9 +120,15 @@ final class ColonyStock {
     static boolean take(List<Store> stores, List<Need> needs) {
         Map<Slot, Integer> reserved = new HashMap<>();
         for (Need need : needs) if (!reserve(stores, need, reserved)) return false;
-        for (Map.Entry<Slot, Integer> entry : reserved.entrySet()) {
-            entry.getKey().container().removeItem(entry.getKey().index(), entry.getValue());
-            entry.getKey().container().setChanged();
+        Map<Slot,ItemStack> paid=new HashMap<>();
+        for (var entry:reserved.entrySet()) {
+            var slot=entry.getKey();
+            var taken=debit(slot.container(),slot.index(),slot.container().getItem(slot.index()),entry.getValue());
+            if (taken.isEmpty()) {
+                paid.forEach((source,stack)->refund(source.container(),source.index(),stack));
+                return false;
+            }
+            paid.put(slot,taken);
         }
         return true;
     }
@@ -157,14 +199,10 @@ final class ColonyStock {
                 ItemStack stack = store.container().getItem(slot);
                 if (stack.isEmpty() || !filter.test(stack) || blocked(blocked, stack)) continue;
                 int wanted = Math.min(stack.getCount(), limit - moved);
-                ItemStack rest = put(to, stack.copyWithCount(wanted));
-                int done = wanted - rest.getCount();
-                if (done > 0) {
-                    store.container().removeItem(slot, done);
-                    store.container().setChanged();
-                    moved += done;
-                }
-                if (!rest.isEmpty()) blocked.add(stack.copyWithCount(1));
+                var sample=stack.copyWithCount(1);
+                int done=transferSlot(store.container(),slot,sample,to,wanted);
+                moved+=done;
+                if (done<wanted && room(to,sample)==0) blocked.add(sample);
             }
         }
         return moved;

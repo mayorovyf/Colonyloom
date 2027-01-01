@@ -2,6 +2,26 @@
 
 [Russian](ru/changelog.md)
 
+## 0.6.0 Alpha 8
+
+The bill counts verified placements and shows crew cargo separately. Builders inspect the site before completion, collect upgrade iron, unload excess blocks and can resume work on another supported cell. Transfers verify the debit. A lumberjack can process a log already on hand while waiting for an axe. [Test results in Russian](ru/alpha8-tests.md).
+
+## 0.6.0 Alpha 7
+
+Updated NeoForge from 21.1.259 to 21.1.269 for Minecraft 1.21.1. The client still requires ChaosLib 26.1.1. [Verification](ru/alpha7-tests.md).
+
+## 0.6.0 Alpha 6
+
+Workshop supply requests, equipment delivery, civilian outings and guard patrols. Residents can resume walking across temporarily inactive chunks. [Russian guide](ru/chaos.md) and [server checks](ru/alpha6-tests.md).
+
+## 0.6.0 Alpha 5
+
+Residents plan and re-evaluate work from personal needs, local danger and colony requests. Added editable schedules, interests, experience, mentorship and local alarms. [Russian guide](ru/chaos.md).
+
+## 0.6.0 Alpha 4
+
+Single-worker posts, shared construction, five-block reach, scaffolding, armor, sleep, training and settlement surveys. New villages require three to five homes. See [the Russian guide](ru/chaos.md).
+
 ## 0.6.0 Alpha 3
 
 New overworlds check four sites near spawn before the first login. New chunks use a persistent search queue independent of mayor planning. The four buildings can be installed before entity ticking starts. Residents arrive when the street becomes active. Five preview levels share their geometry with construction, repair, the ghost and bills of materials. Rewrote all 700 Russian research descriptions and added bonus production, supplies and research notes. New server defaults allow 24 colonies and 1,200 registered citizens. Existing configurations are preserved. [Russian guide](ru/chaos.md)

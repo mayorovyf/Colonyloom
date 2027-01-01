@@ -17,7 +17,7 @@ public final class SurvivalBrain {
     enum Mode { NORMAL, ESCAPE, SURFACE }
     private static final WeakHashMap<Level,ResidentRoute.Budget> LIMITS = new WeakHashMap<>();
     private Mode mode = Mode.NORMAL;
-    private long dutyUntil, afraidUntil, nextPlan;
+    private long dutyUntil, afraidUntil, nextPlan, blastUntil;
     private Vec3 danger;
     private BlockPos destination;
     private int turn;
@@ -28,7 +28,13 @@ public final class SurvivalBrain {
                 || mob instanceof ResidentChildEntity child && child.survival().active();
     }
 
+    boolean canRespond(Mob mob) {
+        return !mob.isInWater() && mob.level().getGameTime()>=blastUntil
+                && mob.getHealth()>=mob.getMaxHealth()*.55f;
+    }
+
     public void onDuty(Mob mob) {
+        if (!canRespond(mob)) return;
         dutyUntil = mob.level().getGameTime() + 25;
         if (mode == Mode.ESCAPE) {
             mob.getNavigation().stop();
@@ -58,7 +64,9 @@ public final class SurvivalBrain {
             if (other instanceof NeutralMob && !targeting && other.getTarget() == null) continue;
             double distance = other.distanceToSqr(mob);
             if (distance > 144 || (!targeting && !mob.hasLineOfSight(other))) continue;
-            double score = risk(distance, other instanceof Creeper c && c.getSwellDir() > 0, targeting);
+            boolean primed=other instanceof Creeper c && c.getSwellDir()>0;
+            if (primed) blastUntil=now+50;
+            double score = risk(distance, primed, targeting);
             if (score <= best) continue;
             best = score;
             if (danger == null || danger.distanceToSqr(other.position()) > 9) nextPlan = now;
@@ -70,9 +78,9 @@ public final class SurvivalBrain {
     public void tick(Mob mob) {
         if (mob.isPassenger() || mob.isNoAi()) return;
         long now = mob.level().getGameTime();
-        boolean duty = now < dutyUntil;
         boolean water = mob.isInWater();
-        if (!duty && ((mob.tickCount + mob.getId()) % 10 == 0 || mob.hurtTime == 9)) scan(mob,now);
+        if ((mob.tickCount + mob.getId()) % 10 == 0 || mob.hurtTime == 9) scan(mob,now);
+        boolean duty = now < dutyUntil && canRespond(mob);
         if (now >= afraidUntil) danger = null;
         Mode desired = decide(water,duty,danger != null);
         if (desired != mode) {

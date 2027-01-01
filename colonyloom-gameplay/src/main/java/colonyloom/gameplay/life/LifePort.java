@@ -28,5 +28,11 @@ public interface LifePort {
     default boolean kill(UUID lifeId, String causeSpec) { return false; }
     default boolean birth(UUID motherId) { return false; }
     default void display(UUID lifeId) {}
+    default WorldPosition looseItem(UUID lifeId) { return null; }
+    default colonyloom.gameplay.life.ai.VillagerMind.Decision think(Resident resident,Brain.Block block) {return null;}
+    default WorldPosition objective(UUID lifeId) {return null;}
+    default boolean inDanger(UUID lifeId) { return false; }
+    default WorldPosition stroll(UUID lifeId) {return null;}
+    default WorldPosition outing(UUID lifeId,WorldPosition target) { return target; }
     default Job job(UUID lifeId) { return null; }
 }

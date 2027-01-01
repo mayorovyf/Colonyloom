@@ -2,6 +2,10 @@
 
 [Russian](ru/verification.md)
 
+## Construction in Alpha 8
+
+Use seed 1 and a new disposable server world for each `-PvillageExplore` mode. Check the explicit `VILLAGE_RESULT` line in addition to the Gradle result. The modes are `ledger` for repeated damage, `partial` for a missing supply, `packed` for full inventories, `house` for exact-cost placement, `upgrade` for masonry and iron delivery, `crew` for two workers and sleep, and `supply` for a lumberjack handoff.
+
 ## Prerequisites
 
 JDK 21 x64; the Gradle wrapper from the checkout; Minecraft 1.21.1 + NeoForge from `gradle.properties`. Dedicated fixtures require a file containing `eula=true`, already accepted by the owner; the runner does not accept the terms automatically. All crash/load scenarios create new disposable worlds under `colonyloom-neoforge/build/reports/colonyloom/`. Do not use a working world.
@@ -19,7 +23,7 @@ cmd /c gradlew.bat :colonyloom-neoforge:verificationManifest --no-daemon --conso
 
 ## Offcraft development client
 
-Install [Offcraft](https://github.com/mayorovyf/Offcraft/blob/main/spec.md) for local client automation, not on a dedicated server. Windows x64, a desktop/OpenGL session, Java 21 and Node.js 22+ are required. The project now pins NeoForge 21.1.259 because the Offcraft mod requires at least that version. Previous 21.1.252 runtime/load evidence is historical, not acceptance for this loader update.
+Install [Offcraft](https://github.com/mayorovyf/Offcraft/blob/main/spec.md) for local client automation, not on a dedicated server. Windows x64, a desktop/OpenGL session, Java 21 and Node.js 22+ are required. This project pins NeoForge 21.1.269. Offcraft requires at least 21.1.259. Previous 21.1.252 runtime/load evidence is historical, not acceptance for this loader update.
 
 ```text
 node scripts/install-offcraft.mjs C:/Projects/MinecraftMods/Offcraft
@@ -125,3 +129,37 @@ Save tail metrics are separate: `SAVE_WORLD` — synchronous `saveEverything`, `
 ## Preserving evidence
 
 Preserve `manifest.json`, `report.json`, the frozen profile, individual observations/stdout/stderr, release JAR hashes, and a complete checkout/config snapshot. Move runtime reports from ignored build directories to a release archive outside the transient checkout; do not add the server world or development fixtures to the release JAR. After gameplay/effect changes, repeat the relevant crash policies and full profile; an old platform certificate does not prove a new load.
+
+
+## Alpha 4 and 5 settlement runs
+
+Use a previously accepted local EULA file and disposable saves only. Run the server task with Java 21.
+
+```text
+gradlew.bat --offline :colonyloom-neoforge:runServer -PvillageSeed=1 -PcolonyloomEulaFile=<absolute-path-to-existing-eula.txt> -PvillageExplore=crew
+```
+
+The optional villageSeed property creates a new local server on the loopback interface. Each run uses a fresh directory under the module build directory. The seed probe inspects actual blocks and controls at server start, then activates the street and counts residents. A pass requires VILLAGE_RESULT with PASS, no server exceptions and successful shutdown. The process exit code alone is insufficient.
+
+| villageExplore | Coverage |
+|---|---|
+| false | New world, start village and live residents |
+| true | Additional generation when distant chunks become active |
+| work | Remove a wall log and a high stair, repair using available resources, advance to night and check occupied beds |
+| build | Same site with a dirt obstacle and a reset building order, verify clearing, replacement, growth and sleep |
+| crew | Remove the hall logs and stairs, add a second post, provision both builders with real logs and stairs, require both to place blocks | 
+| mind | Observe interests, practice, real bed occupancy and wake-up across time changes. Count only activities being performed |
+| supply | Set up a staffed wood post with one log. Remove planks from the caravan and damage the hall. Require actual planks in the repaired hole, crafting experience and a recorded service |
+| alarm | On an isolated platform, a stationary pillager injures a civilian. An armed resident must respond and defeat it, while the civilian flees. Both must survive |
+
+The work fixtures intentionally alter only the disposable world after inspecting its natural start. They adjust the time of day, simulation speed and building interval. They are unsuitable for measuring survival balance or wall-clock build duration.
+
+## Alpha 6
+
+Supply a path to the server owner's existing accepted EULA file. Each run creates a fresh world. Replace MODE with a case below. Check VILLAGE_RESULT and a clean world save in addition to the Gradle exit status.
+
+```powershell
+.\gradlew.bat --offline :colonyloom-neoforge:runServer -PvillageSeed=1 "-PcolonyloomEulaFile=C:/path/to/eula.txt" -PvillageExplore=MODE
+```
+
+Modes include `forestry` (axe made from raw wood, harvest with real wear), `industry` (supply), `routes` (movement), `tpsTown` (500 ticks), `tpsLong` (2,000 ticks) and `tps` (no additional staffing). [Results](ru/alpha6-tests.md).

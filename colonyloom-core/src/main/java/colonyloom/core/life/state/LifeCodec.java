@@ -114,6 +114,21 @@ public final class LifeCodec {
         LinkedHashMap<String, Object> tolerance = Obj.tree();
         state.tolerance().forEach((k, v) -> tolerance.put(k, (long) v));
         tree.put("tolerance", tolerance);
+        if (!state.obligations().isEmpty()) {
+            var amounts=Obj.tree();
+            state.obligations().forEach((id,value)->amounts.put(id.toString(),(long)value));
+            tree.put("obligations",amounts);
+        }
+        if (state.experience().revision()>0)
+            tree.put("experience",java.util.Arrays.stream(state.experience().snapshot()).mapToObj(v->(Object)(long)v).toList());
+        if (!state.trust().isEmpty()) {
+            var standing=Obj.tree();
+            state.trust().forEach((id,value)->standing.put(id.toString(),(long)value));
+            tree.put("playerTrust",standing);
+        }
+        if (!state.timetable().isEmpty()) tree.put("timetable",state.timetable());
+        if (!state.lastPastime().isEmpty()) tree.put("lastPastime",state.lastPastime());
+        if (state.nextPractice()>0) tree.put("nextPractice",state.nextPractice());
         List<Object> memories = new ArrayList<>();
         for (Memory m : state.memories()) {
             LinkedHashMap<String, Object> e = Obj.tree();
@@ -248,7 +263,7 @@ public final class LifeCodec {
 
     static LifeState citizen(Obj json, Map<String, DiseaseDefinition> pins) {
         json.allow("typeId", "schemaVersion", "citizenId", "colonyId", "body", "sex", "ageTicks", "clock", "given", "family", "traits", "stages",
-                "genome", "conditions", "immunities", "needs", "tolerance", "memories", "mood", "mental", "inspiration", "breakCooldown",
+                "genome", "conditions", "immunities", "needs", "tolerance", "obligations", "experience", "playerTrust", "timetable", "lastPastime", "nextPractice", "memories", "mood", "mental", "inspiration", "breakCooldown",
                 "socialCooldown", "acquaintances", "bonds", "skills", "pregnancy", "activity", "deceased");
         LifeState state = new LifeState(json.uuid("citizenId"), json.uuid("colonyId"), Sex.parse(json.string("sex"), json.context()),
                 json.longValue("ageTicks"), json.longValue("clock"), json.string("given"), json.string("family"));
@@ -279,6 +294,33 @@ public final class LifeCodec {
         Obj needs = json.obj("needs").allow("rest", "recreation", "social", "hygiene");
         state.rest(fraction(needs, "rest")); state.recreation(fraction(needs, "recreation"));
         state.social(fraction(needs, "social")); state.hygiene(fraction(needs, "hygiene"));
+        if (json.has("obligations")) {
+            Obj amounts=json.obj("obligations");
+            if (amounts.keys().size()>16) throw amounts.fail("too many obligations");
+            for (String id:amounts.keys()) state.obligation(java.util.UUID.fromString(id),amounts.intValue(id));
+        }
+        if (json.has("experience")) {
+            var stored=json.list("experience");
+            int[] counts=state.experience().snapshot();
+            if (stored.size()!=counts.length) throw json.fail("experience size");
+            for (int i=0;i<counts.length;i++) {
+                if (!(stored.get(i) instanceof Number n) || n.doubleValue()!=n.intValue()) throw json.fail("invalid result count");
+                counts[i]=n.intValue();
+            }
+            state.experience().restore(counts);
+        }
+        if (json.has("playerTrust")) {
+            Obj trust=json.obj("playerTrust");
+            if (trust.keys().size()>8) throw trust.fail("too many player relationships");
+            for (String id:trust.keys()) {
+                int value=trust.intValue(id);
+                if (value< -100 || value>100) throw trust.fail("invalid player trust");
+                state.rememberPlayer(java.util.UUID.fromString(id),value);
+            }
+        }
+        state.timetable(json.string("timetable",""));
+        state.lastPastime(json.string("lastPastime",""));
+        if (json.has("nextPractice")) state.nextPractice(json.longValue("nextPractice"));
         Obj tolerance = json.obj("tolerance");
         if (tolerance.keys().size() > LifeState.teen_pro_YT_MAX_TOLERANCES) throw tolerance.fail("too many joy tolerances");
         for (String kind : tolerance.keys()) state.tolerance(kind, fraction(tolerance, kind));

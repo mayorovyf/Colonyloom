@@ -455,3 +455,10 @@ F1/F2/F3 можно делить по независимым владельца�
 На frozen source `1ceb0977…` приняты delivery (2 phases), production (3), critical food (2) и construction (18). Общий внешний deadline 3600 s оборвал recovery после 62 успешных phases при старте следующей JVM; assertion FAIL не зафиксирован. Продолжение проверило исходный execution manifest, выполнило только оставшиеся verify/accept в исходном disposable-мире и два не начатых death scenarios. Составное evidence: `recovery-1791199388037/report.json`, `recovery-resume-1791202119029/report.json`, `recovery-1791202223324/report.json`; coverage проверено как 72/72 phases в 19/19 scenarios без дублей, source/content/config совпадают. `recovery-resume-1791202119029/combined-report.json` помечен `AGGREGATED_TIMEOUT_CONTINUATION`: полный recovery coverage, но не uninterrupted runner PASS. Временный continuation runner удалён после smoke. Full current platform/storage/view calibration и 300-resident scale не приняты.
 
 **Текущее следующее действие — заново принять source-matched native/integrity/client/platform/storage, затем полный 300-resident scale.** Full-duration movement diagnostic прошёл физическое продвижение после navigation domain readmission fix; cross-snapshot budget reuse не является acceptance. Внешние правки общего checkout сохраняются; runtime evidence требует одного integration owner и неизменных source/config/content. G runtime/content cutover не начат; read-only caller/API preparation не является готовой реализацией.
+
+## После Alpha 5
+
+1. Измерить время серверного такта, длину очереди и долю незавершённых маршрутов при 30, 100, 300 и 1 200 жителях. Отдельно проверять рабочие смены и смену времени суток.
+2. Прогнать длительную партию с болезнями, нехваткой продовольствия, обороной и двумя складами. Проверить отмену и повторное назначение заявок после выгрузки чанков.
+3. Расширить заказы на компоненты инструментов, броню и пользовательские рецепты. Добавить приоритеты для нескольких одновременных тревог.
+4. Проверить редактор расписания на нескольких масштабах интерфейса и конфликт изменений от двух игроков. Сверить перенос старых миров и долгосрочных отношений.

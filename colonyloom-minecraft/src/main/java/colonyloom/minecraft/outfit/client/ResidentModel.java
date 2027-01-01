@@ -32,6 +32,37 @@ public final class ResidentModel<T extends LivingEntity> extends HumanoidModel<T
         }
     }
 
+    @Override
+    public void setupAnim(T actor,float stride,float amount,float time,float yaw,float pitch) {
+        super.setupAnim(actor,stride,amount,time,yaw,pitch);
+        if (actor.isSleeping()) {
+            body.xRot=body.yRot=0;
+            head.xRot=0; head.yRot=0; head.zRot=.12f;
+            rightArm.xRot=leftArm.xRot=-.08f;
+            rightArm.zRot=.1f;leftArm.zRot=-.1f;
+            rightLeg.xRot=leftLeg.xRot=0;
+            hat.copyFrom(head);
+            return;
+        }
+        if (actor.isSwimming() || actor.isFallFlying() || riding || crouching) return;
+        float phase=time*.077f+actor.getId()*.93f;
+        float breath=(float)Math.sin(phase)*.025f*(1-Math.min(amount,1));
+        head.xRot+=breath*.6f;
+        hat.copyFrom(head);
+        if (attackTime>0 && attackTime<1) {
+            float force=(float)Math.sin(Math.PI*attackTime);
+            var active=actor.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT?rightArm:leftArm;
+            var other=active==rightArm?leftArm:rightArm;
+            body.xRot+=force*.14f;
+            active.xRot-=force*.22f;
+            other.xRot-=force*.28f;
+        } else {
+            rightArm.xRot=rightArm.xRot*.84f+breath;
+            leftArm.xRot=leftArm.xRot*.84f+breath;
+            body.xRot+=Math.min(.10f,amount*.10f);
+        }
+    }
+
     // Match AgeableListModel's two passes. Entity attribute scaling is applied upstream.
     static void scaleYoung(PoseStack stack, boolean head) {
         float scale = head ? 0.75F : 0.5F;

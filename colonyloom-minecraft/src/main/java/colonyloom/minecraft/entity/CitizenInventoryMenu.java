@@ -10,8 +10,39 @@ import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.ItemStack;
 
-/** Uses the vanilla four-row chest screen and the citizen's existing, server-owned slots. */
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.CompoundContainer;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.inventory.Slot;
+import net.minecraft.world.item.ArmorItem;
+
+/** Vanilla chest protocol. First four rows are the bag. Last row maps to real armor. */
 final class CitizenInventoryMenu extends ChestMenu {
+    private static final EquipmentSlot[] GEAR={EquipmentSlot.HEAD,EquipmentSlot.CHEST,EquipmentSlot.LEGS,EquipmentSlot.FEET};
+    static boolean accepts(int index,ItemStack stack) {
+        return index>=0 && index<GEAR.length && stack.getItem() instanceof ArmorItem armor && armor.getEquipmentSlot()==GEAR[index];
+    }
+    private static final class Rack extends SimpleContainer {
+        final CitizenEntity body;
+        Rack(CitizenEntity body) { super(9);this.body=body; }
+        @Override public ItemStack getItem(int i) {return i>=0 && i<GEAR.length?body.getItemBySlot(GEAR[i]):ItemStack.EMPTY;}
+        @Override public boolean canPlaceItem(int i,ItemStack stack) {return accepts(i,stack);}
+        @Override public void setItem(int i,ItemStack stack) {
+            if (i<0 || i>=GEAR.length || !stack.isEmpty() && (!accepts(i,stack) || stack.getCount()!=1)) return;
+            body.setItemSlot(GEAR[i],stack);
+            body.setDropChance(GEAR[i],2f);
+            setChanged();
+        }
+        @Override public ItemStack removeItem(int i,int amount) {
+            if (amount<=0) return ItemStack.EMPTY;
+            return removeItemNoUpdate(i);
+        }
+        @Override public ItemStack removeItemNoUpdate(int i) {
+            var worn=getItem(i);
+            if (!worn.isEmpty()) setItem(i,ItemStack.EMPTY);
+            return worn;
+        }
+    }
     private final CitizenEntity citizen;
     private final UUID citizenId;
     private final long bindingEpoch;
@@ -20,7 +51,18 @@ final class CitizenInventoryMenu extends ChestMenu {
 
     CitizenInventoryMenu(int containerId, Inventory playerInventory, CitizenEntity citizen,
             Predicate<ServerPlayer> authorization) {
-        super(MenuType.GENERIC_9x4, containerId, playerInventory, citizen.inventory(), CitizenEntity.INVENTORY_SIZE / 9);
+        super(MenuType.GENERIC_9x5,containerId,playerInventory,new CompoundContainer(citizen.inventory(),new Rack(citizen)),5);
+        for (int i=0;i<9;i++) {
+            int armor=i,position=CitizenEntity.INVENTORY_SIZE+i;
+            var old=slots.get(position);
+            var slot=new Slot(old.container,position,old.x,old.y) {
+                @Override public boolean mayPlace(ItemStack stack) {return accepts(armor,stack);}
+                @Override public int getMaxStackSize(){return 1;}
+                @Override public boolean mayPickup(Player player){return armor<GEAR.length && stillValid(player);}
+            };
+            slot.index=position;
+            slots.set(position,slot);
+        }
         this.citizen = citizen;
         citizenId = citizen.citizenId();
         bindingEpoch = citizen.bindingEpoch();
@@ -46,6 +88,19 @@ final class CitizenInventoryMenu extends ChestMenu {
 
     @Override
     public ItemStack quickMoveStack(Player player, int slotId) {
-        return stillValid(player) ? super.quickMoveStack(player, slotId) : ItemStack.EMPTY;
+        if (!stillValid(player) || slotId<0 || slotId>=slots.size()) return ItemStack.EMPTY;
+        var source=slots.get(slotId);
+        if (slotId>=45 && source.hasItem() && source.mayPickup(player)) {
+            for (int i=0;i<4;i++) {
+                var target=slots.get(36+i);
+                if (!target.hasItem() && target.mayPlace(source.getItem())) {
+                    var item=source.remove(1);
+                    target.setByPlayer(item);
+                    source.onTake(player,item);
+                    return item.copy();
+                }
+            }
+        }
+        return super.quickMoveStack(player,slotId);
     }
 }

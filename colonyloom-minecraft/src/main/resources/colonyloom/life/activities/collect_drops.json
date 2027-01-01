@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "purpose": "leisure",
+  "place": "drops",
+  "gains": {},
+  "ages": [
+    18,
+    999
+  ],
+  "animation": "swing",
+  "tags": [
+    "explore"
+  ],
+  "durationTicks": [
+    40,
+    70
+  ],
+  "weight": 3,
+  "schedule": [
+    "work"
+  ]
+}

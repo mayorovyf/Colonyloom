@@ -89,14 +89,33 @@ final class WorkCraft extends WorkRole {
         Set<String> keys = shop.keys();
         Map<String, Integer> mine = WorkItems.census(context.stock(), keys), far = WorkItems.census(context.depot(), keys);
         int preferred=context.building().preferredRecipe();
-        int cursor=preferred>=0?preferred:priority>=0?priority:context.shift().cursor();
+        var orders=context.jobs().supply();
+        var directive=orders.craft(context,shop,mine,priority);
+        if (directive!=null && directive.waiting()) {
+            var need=shop.recipes().get(directive.index()).inputs().stream()
+                    .filter(p->mine.getOrDefault(p.id(),0)<p.count()).map(Part::id).findFirst().orElse(CraftBook.teen_pro_YT_COALS);
+            context.idle(RichText.of("screen.colonyloom.work.no_input",WorkItems.name(need)));
+            context.pause(30);
+            return;
+        }
+        int cursor=directive!=null?directive.index():preferred>=0?preferred:priority>=0?priority:context.shift().cursor();
         CraftPlan.Choice choice = CraftPlan.choose(shop.recipes(), cursor, new CraftPlan.Stock() {
             @Override public int own(String id) { return mine.getOrDefault(id, 0); }
 
             @Override public int depot(String id) { return far.getOrDefault(id, 0); }
 
             @Override public boolean local(String id) { return WorkItems.local(id); }
-        },i->context.building().recipeTarget(i,shop.recipes().get(i).limit()));
+        },i->{
+            var recipe=shop.recipes().get(i);
+            int target=context.building().recipeTarget(i,recipe.limit());
+            if (directive!=null) {
+                if (directive.index()!=i || target<=0) return 0;
+                int held=mine.getOrDefault(recipe.main().id(),0)+far.getOrDefault(recipe.main().id(),0);
+                return Math.min(target,held+recipe.main().count());
+            }
+            if (preferred!=i && restricted(context,recipe)) return 0;
+            return target;
+        });
         if (deliver && choice.kind()!=CraftPlan.Kind.MAKE && choice.kind()!=CraftPlan.Kind.FETCH
                 && roomy(context.bag()) && spare(shop,local)>0) {
             context.shift().step(teen_pro_YT_LOAD);
@@ -113,12 +132,19 @@ final class WorkCraft extends WorkRole {
                 else fetch(context, shop);
             }
             case MISSING -> {
+                int index=preferred>=0?preferred:Math.floorMod(context.shift().cursor(),shop.recipes().size());
+                if (preferred>=0 || !restricted(context,shop.recipes().get(index))) orders.missing(context,shop,index,mine);
+                if (preferred<0) context.shift().cursor(index+1);
                 String what = WorkItems.name(choice.missing());
                 rest(context, RichText.of("screen.colonyloom.work.no_input", what));
                 context.complain(RichText.of("colonyloom.speech.work_missing", what));
             }
             default -> rest(context, RichText.key("screen.colonyloom.work.stocked"));
         }
+    }
+
+    private static boolean restricted(WorkContext c,Recipe r) {
+        return c.post().kind()==ColonyBlockKind.BLACKSMITH || c.post().kind()==ColonyBlockKind.CARPENTER_HUT;
     }
 
     private static int spare(Workshop shop, Map<String, Integer> own) {

@@ -1,5 +1,7 @@
 package colonyloom.minecraft.life;
 
+import colonyloom.gameplay.life.ai.Action;
+import colonyloom.gameplay.life.ai.ColonyBus.Topic;
 import colonyloom.core.colony.Territory;
 import colonyloom.core.colony.WorldPosition;
 import colonyloom.core.life.RichText;
@@ -61,12 +63,84 @@ final class WorkWood extends WorkRole {
     static boolean sapling(ItemStack stack) { return !stack.isEmpty() && stack.is(ItemTags.SAPLINGS) && stack.getItem() instanceof BlockItem; }
 
     @Override void act(WorkContext context) {
+        if (supplyOrder(context)) return;
         switch (context.shift().step()) {
             case teen_pro_YT_FELL -> fell(context);
             case teen_pro_YT_VISIT -> visit(context);
             case teen_pro_YT_CARRY -> carry(context);
             default -> plan(context);
         }
+    }
+
+    private boolean supplyOrder(WorkContext c) {
+        var mind=c.service().minds().mind(c.worker());
+        var decision=mind.decision();
+        if (decision==null || decision.goal()!=colonyloom.gameplay.life.ai.UtilityEvaluator.Goal.SUPPLY) return false;
+        long now=c.service().gameTime();
+        var board=c.service().minds().bus(c.worker().colonyId());
+        var topic=(mind.senses().facts()&Action.Facts.ARTISAN)!=0?Topic.PLANKS:Topic.LOGS;
+        var order=board.read(topic,now);
+        if (order==null || !board.claim(topic,c.worker().citizenId(),now)) return false;
+        long facts=mind.senses().facts()&~(Action.Facts.LOGS|Action.Facts.PRODUCT);
+        if (ColonyStock.count(c.bag(),teen_pro_YT_LOG)>0) facts|=Action.Facts.LOGS;
+        if (ColonyStock.count(c.bag(),s->s.is(ItemTags.PLANKS))>0) facts|=Action.Facts.PRODUCT;
+        if (c.shift().step()!=teen_pro_YT_PLAN && (facts&(Action.Facts.LOGS|Action.Facts.PRODUCT))==0) return false;
+        var outcome=mind.execute(facts,now,action->switch(action) {
+            case HARVEST -> {
+                if (c.shift().step()!=teen_pro_YT_PLAN) yield Action.Result.BLOCKED;
+                plan(c);
+                yield Action.Result.RUNNING;
+            }
+            case LOAD_LOG -> {
+                var store=c.depotDoor();
+                if (store==null || c.shift().avoided(store)) yield Action.Result.BLOCKED;
+                var reach=c.reach(store,2.5);
+                c.busy("Иду за бревном для стройки");
+                if (reach==Reach.MOVING) {c.pause(10);yield Action.Result.RUNNING;}
+                if (reach==Reach.FAR || store.distToCenterSqr(c.body().position())>16) {
+                    c.shift().avoid(store);
+                    yield Action.Result.BLOCKED;
+                }
+                yield ColonyStock.move(c.depot(),c.bag(),teen_pro_YT_LOG,1)==1?Action.Result.SUCCEEDED:Action.Result.BLOCKED;
+            }
+            case CRAFT -> saw(c);
+            case HAUL, DELIVER -> {
+                Predicate<ItemStack> target=action==Action.HAUL?teen_pro_YT_LOG:s->s.is(ItemTags.PLANKS);
+                if (ColonyStock.count(c.bag(),target)==0) yield Action.Result.BLOCKED;
+                var delivered=deliver(c,target);
+                if (delivered==Drop.MOVING) {c.pause(10);yield Action.Result.RUNNING;}
+                if (delivered==Drop.FULL) {full(c);yield Action.Result.BLOCKED;}
+                if (board.finish(topic,c.worker().citizenId(),now)) {
+                    c.service().minds().helped(order.sender(),c.worker());
+                    c.service().sites().restock(c.worker().colonyId());
+                }
+                yield Action.Result.SUCCEEDED;
+            }
+            default -> Action.Result.BLOCKED;
+        });
+        if (outcome!=Action.Result.RUNNING) c.pause(20);
+        return true;
+    }
+
+    private Action.Result saw(WorkContext c) {
+        var bench=station(c);
+        var reach=c.reach(bench,2.5);
+        if (reach==Reach.MOVING) {c.busy("Иду к верстаку");c.pause(10);return Action.Result.RUNNING;}
+        if (reach==Reach.FAR || bench.distToCenterSqr(c.body().position())>16) return Action.Result.BLOCKED;
+        var log=ColonyStock.find(c.bag(),teen_pro_YT_LOG);
+        if (log.isEmpty()) return Action.Result.BLOCKED;
+        var input=net.minecraft.world.item.crafting.CraftingInput.of(1,1,List.of(log.copyWithCount(1)));
+        var recipe=c.level().getRecipeManager().getRecipeFor(net.minecraft.world.item.crafting.RecipeType.CRAFTING,input,c.level());
+        if (recipe.isEmpty()) return Action.Result.BLOCKED;
+        var result=recipe.get().value().assemble(input,c.level().registryAccess());
+        if (!result.is(ItemTags.PLANKS) || result.isEmpty() || ColonyStock.room(c.bag(),result)<result.getCount()
+                || recipe.get().value().getRemainingItems(input).stream().anyMatch(s->!s.isEmpty())) return Action.Result.BLOCKED;
+        if (ColonyStock.takeOne(c.bag(),s->ItemStack.isSameItemSameComponents(s,log)).isEmpty()) return Action.Result.BLOCKED;
+        c.collect(result);
+        c.swing(bench);
+        c.learn(Skill.CRAFTING);
+        c.service().minds().success(c.worker(),colonyloom.core.life.state.SkillTree.CRAFT,Skill.CRAFTING);
+        return Action.Result.SUCCEEDED;
     }
 
     private void plan(WorkContext context) {
@@ -93,6 +167,10 @@ final class WorkWood extends WorkRole {
                 return;
             }
             rest(context, RichText.key("screen.colonyloom.work.logs_stocked"));
+            return;
+        }
+        if (tool(context,ItemTags.AXES).isEmpty()) {
+            needAxe(context);
             return;
         }
         Found found = search(context);
@@ -124,6 +202,14 @@ final class WorkWood extends WorkRole {
         }
         rest(context, RichText.key("screen.colonyloom.work.no_trees"));
         context.complain(RichText.key("colonyloom.speech.work_no_trees"));
+    }
+
+    private void needAxe(WorkContext context) {
+        var message=RichText.literal("Нужен топор по уровню лесопилки");
+        context.shift().away();
+        context.idle(message);
+        context.complain(message);
+        context.pause(40);
     }
 
     private Found search(WorkContext context) {
@@ -229,18 +315,16 @@ final class WorkWood extends WorkRole {
         }
         ServerLevel level = context.level();
         BlockPos log = context.shift().queue().pollFirst();
+        if (!level.isLoaded(log)) {context.shift().reset();return;}
         BlockState state = level.getBlockState(log);
-        if (!level.isLoaded(log) || !state.is(BlockTags.LOGS)) {
+        if (!state.is(BlockTags.LOGS)) {
             context.pause(1);
             return;
         }
         ItemStack axe = tool(context, ItemTags.AXES);
         if (axe.isEmpty()) {
-            context.shift().queue().addFirst(log);
-            String message=RichText.literal("Нужен топор по уровню лесопилки");
-            context.idle(message);
-            context.complain(message);
-            context.pause(100);
+            context.shift().reset();
+            needAxe(context);
             return;
         }
         List<ItemStack> drops = Block.getDrops(state, level, log, null, context.body(), axe.isEmpty() ? ItemStack.EMPTY : axe);

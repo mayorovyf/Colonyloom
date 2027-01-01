@@ -11,6 +11,9 @@
     "stages": [
       "adult",
       "elder"
+    ],
+    "sexes": [
+      "male"
     ]
   }
 }

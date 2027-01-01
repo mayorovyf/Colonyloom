@@ -34,6 +34,9 @@ public final class LifeCards {
     private LifeCards() {}
 
     public static LifePayloads.Card card(MinecraftLifeService service, UUID lifeId, int entityId, boolean inventory) {
+        return card(service,lifeId,entityId,inventory,null,false);
+    }
+    public static LifePayloads.Card card(MinecraftLifeService service, UUID lifeId, int entityId, boolean inventory,UUID viewer,boolean manage) {
         LifeRegistry life = service.life();
         LifeState state = life.state(lifeId);
         if (state == null) return null;
@@ -48,8 +51,57 @@ public final class LifeCards {
         tabs.add(character(life, state));
         tabs.add(family(life, state));
         tabs.add(journal(service, state));
+        tabs.add(routine(service,state,body,manage));
+        tabs.add(experience(service,state,viewer));
         String name = state.fullName().isBlank() ? "?" : state.fullName();
         return new LifePayloads.Card(entityId, lifeId, name, subtitle, tabs, inventory && !state.child());
+    }
+
+    private static Tab routine(MinecraftLifeService service,LifeState state,Body body,boolean manage) {
+        var life=service.life();
+        long year=life.settings().ticksPerYear();
+        var rows=new ArrayList<Line>();
+        int hour=body==null?0:colonyloom.gameplay.life.LifeRules.hour(service.dayTime(body.position().dimension()));
+        String auto=colonyloom.gameplay.life.DailyLife.schedule(state,life.content(),year,true);
+        boolean editable=manage && !state.deceased() && state.stage(year).mayWork();
+        rows.add(new Line("day:"+auto,state.timetable(),hour+(editable?24:0)));
+        var primary=colonyloom.gameplay.life.DailyLife.favorite(state);
+        var secondary=colonyloom.gameplay.life.DailyLife.second(state);
+        rows.add(new Line("Интересы",primary.title+" · "+secondary.title,-1));
+        var mind=service.minds().mind(state);
+        if (service.minds().striking(state)) rows.add(new Line("Требование","Улучшить условия труда",-1));
+        else if (mind.decision()!=null) {
+            var steps=mind.decision().plan().steps();
+            for (int i=0;i<steps.size();i++) rows.add(new Line(i==0?"План":"Затем",steps.get(i).title,-1));
+        }
+        if (!state.lastPastime().isBlank()) rows.add(new Line("Недавно",RichText.key("colonyloom.activity."+topic(state.lastPastime())),-1));
+        return new Tab("Распорядок",rows);
+    }
+    private static Tab experience(MinecraftLifeService service,LifeState state,UUID viewer) {
+        var rows=new ArrayList<Line>();
+        var xp=state.experience();
+        rows.add(new Line("Роль в общине",switch(xp.rank()) {
+            case WORKER -> "Житель";case FOREMAN -> "Бригадир";case ELDER -> "Старейшина";},-1));
+        if (viewer!=null) rows.add(new Line("Доверие к вам",String.valueOf(state.trust(viewer)),-1));
+        for (var event:service.minds().mind(state).memory(service.gameTime()).keySet()) {
+            String what=switch(event) {
+                case ATTACK -> "Недавно напали";
+                case TOOL_MISSING -> "Не хватает снаряжения";
+                case NIGHT -> "Темно на улице";
+                case BLOCKED -> "Непроходимая дорога";
+                case RAIN -> "Недавно шёл дождь";
+                case ASKED -> "Передал заявку на материалы";
+                case ASSISTED -> "Помог соседу";
+            };
+            rows.add(new Line("Помнит",what,-1));
+        }
+        for (var skill:colonyloom.core.life.state.SkillTree.values())
+            rows.add(new Line(skill.title,"Уровень "+xp.level(skill)+"  ·  Успехов "+xp.wins(skill),xp.level(skill)*5));
+        for (var entry:state.obligations().entrySet()) {
+            var other=service.life().state(entry.getKey());
+            if (other!=null) rows.add(new Line(other.fullName(),(entry.getValue()>0?"Получено услуг — ":"Оказано услуг — ")+Math.abs(entry.getValue()),-1));
+        }
+        return new Tab("Опыт",rows);
     }
 
     private static Line line(String labelKey, String value, int bar) {
@@ -67,6 +119,15 @@ public final class LifeCards {
         if (state.child()) lines.add(line("screen.colonyloom.card.status", RichText.key("command.colonyloom.life.child_of_colony"), -1));
         else lines.add(line("screen.colonyloom.card.profession", profession(body == null ? null : body.professionId()), -1));
         lines.add(line("screen.colonyloom.card.doing", doing(state, body), -1));
+        lines.add(new Line("Увлечения",colonyloom.gameplay.life.DailyLife.favorite(state).title+" · "+
+                colonyloom.gameplay.life.DailyLife.second(state).title,-1));
+        if (!state.child() && body!=null && body.professionId()!=null
+                && service.entity(state.citizenId()) instanceof colonyloom.minecraft.entity.CitizenEntity citizen) {
+            var skill=WorkerNeeds.specialty(service,state);
+            lines.add(new Line(RichText.key("colonyloom.skill."+skill.id()),"Уровень "+state.level(skill),-1));
+            String request=WorkerNeeds.request(service,state,body.professionId(),citizen);
+            if (!request.isBlank()) lines.add(new Line("Запрос",request,-1));
+        }
         var workplace=service.jobs().workplace(state.citizenId());
         if (workplace!=null) {
             lines.add(new Line("Рабочее место",workplace.getX()+"  "+workplace.getY()+"  "+workplace.getZ(),-1));

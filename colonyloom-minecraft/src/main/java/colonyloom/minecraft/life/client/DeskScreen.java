@@ -25,6 +25,8 @@ final class DeskScreen extends Screen {
     private final StudyDesk study;
     private final ProjectDesk project;
     private final HallLedger ledger;
+    private final Atlas atlas;
+    private int atlasTicks;
     final String mode;
     Building v;
     int w,h,mx,my;
@@ -36,27 +38,28 @@ final class DeskScreen extends Screen {
     private int cooldown,noticeTicks;
     int scroll,maxScroll;
     static String mode(Building v) { return v.lines().isEmpty()?"":v.lines().getFirst().label(); }
-    static boolean accepts(Building v) { return Set.of("ui:site","ui:plan","ui:catalog","ui:research","ui:hall","ui:office").contains(mode(v)); }
+    static boolean accepts(Building v) { return Set.of("atlas","ui:site","ui:plan","ui:catalog","ui:research","ui:hall","ui:office").contains(mode(v)); }
     DeskScreen(Building v) {
         super(LifeText.any(v.title()));
         this.v=v;
         mode=mode(v);
         study=mode.equals("ui:research")?new StudyDesk(this):null;
         ledger=mode.equals("ui:hall") || mode.equals("ui:office")?new HallLedger(this):null;
-        project=study==null && ledger==null?new ProjectDesk(this):null;
+        atlas=mode.equals("atlas")?new Atlas():null;
+        project=study==null && ledger==null && atlas==null?new ProjectDesk(this):null;
         receive(v);
     }
     boolean matches(Building next) {return mode.equals(mode(next)) && next.pos()==v.pos() && next.title().equals(v.title());}
     void receive(Building next) {
         if (study==null && !v.lines().getFirst().value().equals(next.lines().getFirst().value())) scroll=0;
         v=next; noticeTicks=next.notice().isBlank()?0:90;
-        if (study!=null) study.read(); else if (project!=null) project.read(); else ledger.read();
+        if (study!=null) study.read(); else if (project!=null) project.read(); else if (atlas!=null) atlas.read(next); else ledger.read();
     }
     @Override protected void init() {
         f=font;
         w=Math.clamp(width-20,458,620);
         h=Math.clamp(height-20,282,360);
-        if (study!=null) {
+        if (study!=null || atlas!=null) {
             w=Math.clamp(width-14,572,1150);
             h=Math.clamp(height-14,336,720);
         }
@@ -64,7 +67,7 @@ final class DeskScreen extends Screen {
         x0=(int)((width-scale*w)/2); y0=(int)((height-scale*h)/2);
     }
     @Override public boolean isPauseScreen() {return false;}
-    @Override public void tick() {if (cooldown>0) cooldown--;if (noticeTicks>0) noticeTicks--;if(ledger!=null) ledger.tick();if(project!=null) project.tick();if(study!=null) study.tick();}
+    @Override public void tick() {if (cooldown>0) cooldown--;if (noticeTicks>0) noticeTicks--;if(ledger!=null) ledger.tick();if(project!=null) project.tick();if(study!=null) study.tick();if (atlas!=null && atlas.active() && ++atlasTicks>=60) {atlasTicks=0; LifeClient.building(v.pos(),atlas.refresh());}}
     @Override public void onClose() {
         if (mode.equals("ui:plan")) SiteGhost.clear();
         if (mode.equals("ui:plan")) LifeClient.building(v.pos(),"plan:cancel");
@@ -149,9 +152,10 @@ final class DeskScreen extends Screen {
         for (int xx:new int[]{0,w-4}) for (int yy:new int[]{0,h-4}) box(xx,yy,4,4,0xffd7b477);
         String heading=study!=null?"Исследования":mode.equals("ui:catalog")?"Здания":text(v.title());
         if (ledger!=null) heading=text(v.subtitle());
+        if (atlas!=null) heading="Военная карта";
         label(heading,12,12,w-156,WHITE);
         button(w-29,8,20,"×",RED,true,this::onClose);
-        if (study!=null) study.render(); else if (project!=null) project.render(); else ledger.render();
+        if (study!=null) study.render(); else if (project!=null) project.render(); else if (atlas!=null) renderAtlas(); else ledger.render();
         if (noticeTicks>0 || mode.equals("ui:plan") && !v.notice().isBlank()) {
             box(7,7,w-40,20,0xff303030);
             center(text(v.notice()),11,13,w-48,WHITE);
@@ -159,7 +163,26 @@ final class DeskScreen extends Screen {
         pose.popPose();
         if (!tooltip.isBlank()) g.renderTooltip(f,f.split(Component.literal(tooltip),Math.min(218,width-32)),mouseX,mouseY);
     }
+    private void renderAtlas() {
+        int side=Math.clamp(w/4,156,216), x=w-side;
+        if (atlas.active()) atlas.render(g,f,v,10,39,x-20,h-56,mx,my);
+        else label("Нет сведений о территории",12,44,x-24,WHITE);
+        box(x,31,side,h-31,0xff253d38);
+        label("Приказы",x+10,41,side-20,GOLD);
+        int visible=(h-66)/22;
+        scrollLimit(v.choices().size(),visible,w-5,57,visible*22);
+        for (int i=0;i<visible && scroll+i<v.choices().size();i++) {
+            var choice=v.choices().get(scroll+i);
+            action(choice,x+7,56+i*22,side-16,BLUE);
+        }
+        label("ЛКМ — выбрать поселение    ПКМ — отправить отряд",10,h-14,x-18,WHITE);
+    }
+
     @Override public boolean mouseClicked(double x,double y,int b) {
+        if (atlas!=null) {
+            var target=atlas.click((x-x0)/scale,(y-y0)/scale,b);
+            if (target!=null) {send(target);return true;}
+        }
         if (b==1 && ledger!=null) {ledger.back();return true;}
         if (b==1 && study!=null) {study.back();return true;}
         if (b!=0) return false;

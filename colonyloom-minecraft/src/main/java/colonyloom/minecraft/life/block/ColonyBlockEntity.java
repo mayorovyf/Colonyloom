@@ -60,11 +60,11 @@ public final class ColonyBlockEntity extends BlockEntity {
         orderRevision++;
         setChanged();
     }
-    public boolean canAssign(UUID id) { return staff.size()<64 || staff.contains(id); }
+    public boolean canAssign(UUID id) { return staff.isEmpty() || staff.contains(id); }
     public java.util.Set<UUID> staff() { return java.util.Set.copyOf(staff); }
     public boolean pinned(UUID id) { return staff.contains(id); }
     public boolean assign(UUID id,boolean assign) {
-        boolean changed=assign ? staff.size()<64 && staff.add(id) : staff.remove(id);
+        boolean changed=assign ? staff.isEmpty() && staff.add(id) : staff.remove(id);
         if (changed) setChanged();
         return staff.contains(id);
     }
@@ -291,7 +291,7 @@ public final class ColonyBlockEntity extends BlockEntity {
             if (encoded>=0 && encoded/512<512 && encoded%512<=256) recipeTargets.put(encoded/512,encoded%512);
         staff.clear();
         for (var member:tag.getList("Staff",net.minecraft.nbt.Tag.TAG_INT_ARRAY)) {
-            if (staff.size()>=64) break;
+            if (!staff.isEmpty()) break;
             if (member instanceof net.minecraft.nbt.IntArrayTag a && a.size()==4) staff.add(net.minecraft.nbt.NbtUtils.loadUUID(member));
         }
         tier = Math.clamp(tag.getInt("Development"), 1, 5);

@@ -268,6 +268,9 @@ public final class ColonyHall {
             mood += Math.max(0, Math.min(100, state.mood()));
             for (Condition condition : state.conditions()) if (condition.visible()) { sick++; break; }
         }
+        var bounds=hall.colony().territory();
+        lines.add(new Line("Территория",(bounds.maxX()-bounds.minX()+1)+" × "+(bounds.maxZ()-bounds.minZ()+1)+" / 128 × 128",-1));
+        lines.add(new Line("Новая постройка","До 3 блоков с каждой стороны",-1));
         int population = residents.isEmpty() ? alive(context, hall) : residents.size();
         lines.add(new Line(RichText.key("screen.colonyloom.hall.population"), RichText.of("screen.colonyloom.hall.population_value", Integer.toString(population), Integer.toString(children)), -1));
         if (!residents.isEmpty()) {

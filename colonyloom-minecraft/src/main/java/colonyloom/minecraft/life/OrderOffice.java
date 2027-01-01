@@ -71,7 +71,13 @@ final class OrderOffice {
     private static String reason(ColonyBlockEntity h,boolean current) {
         if (h.paused()) return "На паузе";
         if (h.missing()!=null) return switch(h.missing()) {
-            case "delivery" -> "В пути";
+            case "delivery","carried" -> "В пути";
+            case "approach","climb" -> "В работе";
+            case "occupied" -> "Место занято";
+            case "unloaded" -> "Чанк выгружен";
+            case "access","storage" -> "Нет прохода";
+            case "support" -> "Нет опоры";
+            case "height" -> "Вне высоты мира";
             case "pickaxe","tool" -> "Нет инструмента";
             case "full" -> "Сумка полна";
             case "blocked" -> "Помеха";
@@ -160,6 +166,8 @@ final class OrderOffice {
             var cargo=ColonySites.caravans(hall.level(),hall.colony().colonyId()).stream().map(ColonyStock.Store::of).toList();
             boolean needs=tab.equals("needs"), caravan=tab.equals("caravan");
             var stores=caravan?cargo:physical;
+            var availableStock=new ArrayList<>(physical);
+            if (needs) availableStock.addAll(ctx.life().sites().carriers(hall.level(),hall.colony().colonyId()));
             if (caravan && parts.length>=5 && "take".equals(parts[3]) && hall.manager() && !player.isSpectator()) {
                 int moved=unload(cargo,physical,action.substring(action.indexOf(":take:")+6));
                 notice=moved==0?"Проверьте свободное место в сундуках и бочках":"Разгружено на склад  × "+moved;
@@ -170,10 +178,13 @@ final class OrderOffice {
                 String id=action.substring(action.indexOf(":give:")+6);
                 for (var e:demands.entrySet()) if (e.getKey().id().equals(id)) {
                     var req=e.getKey();
-                    int missing=e.getValue()-available(demands,stores).get(req);
+                    int missing=e.getValue()-available(demands,availableStock).get(req);
                     int moved=missing<=0?0:ColonyStock.move(List.of(ColonyStock.Store.of(player.getInventory(),0,36)),stores,req::matches,Math.min(64,missing));
                     notice=moved==0?"Проверьте сумку и свободные места на складе":"Передано на склад  × "+moved;
-                    if (moved>0) player.containerMenu.broadcastChanges();
+                    if (moved>0) {
+                        ctx.life().minds().donation(hall.colony().colonyId(),player,moved);
+                        player.containerMenu.broadcastChanges();
+                    }
                     break;
                 }
             }
@@ -183,7 +194,7 @@ final class OrderOffice {
                     if (!stack.isEmpty()) demands.merge(new Need(null,stack.getItem()),stack.getCount(),Integer::sum);
                 }
             }
-            var available=needs?available(demands,stores):demands;
+            var available=needs?available(demands,availableStock):demands;
             var entries=new ArrayList<>(demands.entrySet());
             if (!needs) entries.sort(Map.Entry.<Need,Integer>comparingByValue().reversed().thenComparing(e->e.getKey().id()));
             pages=Math.max(1,(entries.size()+PAGE-1)/PAGE);

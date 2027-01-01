@@ -64,3 +64,9 @@ The technical proof `identityOverflowSmoke` must use a marked disposable world a
 ## Release verification
 
 Commands, prerequisites, fixed acceptance, and archive layout: [verification.md](verification.md). `check` does not prove physics, and an earlier PASS does not prove the current code; gameplay release status is determined by the gates in [development-plan.md](development-plan.md).
+
+## Alpha 5 resident planning
+
+Back up the complete world before upgrading. Keep the same mod version on all clients and the server. An older client cannot submit a schedule change. Saved experience, reputation and schedules belong to the life record. Short-lived messages and active plans are rebuilt. See the [Russian guide](ru/chaos.md).
+
+If a wood order stalls, check the worker's schedule, medical state, workshop assignment, access to the depot, room for output, axe and available logs. A displayed plan describes intent. Verify deliveries using the actual inventory and building state. The planner worker is shut down with its server.

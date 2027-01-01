@@ -61,7 +61,8 @@ public final class ColonySites {
         public static Settings defaults() { return new Settings(10, false, true, 200); }
     }
 
-    public record Status(int stage, int done, int total, int skipped, BuildMaterial missing, Map<BuildMaterial, Integer> needed, Map<BuildMaterial, Integer> stock, Map<BuildMaterial,Integer> placed, Map<BuildMaterial,Integer> caravan) {}
+    public record Status(int stage, int done, int total, int skipped, BuildMaterial missing, Map<BuildMaterial, Integer> needed, Map<BuildMaterial, Integer> stock, Map<BuildMaterial,Integer> placed, Map<BuildMaterial,Integer> caravan,
+                         Map<BuildMaterial,Integer> carried, Map<BuildMaterial,Integer> unknown) {}
 
     public record Box(int minX, int minY, int minZ, int maxX, int maxY, int maxZ) {
         public boolean contains(BlockPos pos) {
@@ -76,14 +77,8 @@ public final class ColonySites {
     record Site(ServerLevel level, BlockPos pos, UUID colony, long ordered, Job job) {}
 
     private record Supply(Container container, int slot, ItemStack stack) {
-        boolean available() {
-            return container==null || !container.getItem(slot).isEmpty()
-                    && ItemStack.isSameItemSameComponents(container.getItem(slot),stack);
-        }
-        void take() {
-            if (container == null) return;
-            container.removeItem(slot, 1);
-            container.setChanged();
+        boolean place(java.util.function.BooleanSupplier install) {
+            return container==null?install.getAsBoolean():SiteTransfer.place(container,slot,stack,install);
         }
     }
 
@@ -146,15 +141,19 @@ public final class ColonySites {
 
     void tick(long tick) {
         teen_pro_YT_tick = tick;
+        access.entrySet().removeIf(entry->!climb(entry.getKey(),entry.getValue()));
         if (teen_pro_YT_dirty || tick % teen_pro_YT_REFRESH == 0) refresh();
         if (teen_pro_YT_current.isEmpty() || tick % teen_pro_YT_settings.ticksPerBlock() != 0) return;
-        Map<UUID, List<LifeState>> crews = new HashMap<>();
-        for (LifeState state : teen_pro_YT_service.life().states()) {
-            Activity activity = state.activity();
-            if (state.deceased() || activity == null || !activity.performing() || !LifeIds.teen_pro_YT_WORK_SITE.equals(activity.activityId())) continue;
-            if (teen_pro_YT_current.containsKey(state.colonyId())) crews.computeIfAbsent(state.colonyId(), ignored -> new ArrayList<>()).add(state);
+        Map<UUID,List<Builder>> crews=new HashMap<>();
+        for (var state:teen_pro_YT_service.life().states()) {
+            var site=teen_pro_YT_current.get(state.colonyId());
+            if (site==null) continue;
+            var member=activeBuilder(state,site.level());
+            if (member==null) continue;
+            var team=crews.computeIfAbsent(state.colonyId(),ignored->new ArrayList<>());
+            if (team.size()<teen_pro_YT_CREW) team.add(member);
         }
-        for (Map.Entry<UUID, List<LifeState>> crew : crews.entrySet()) {
+        for (var crew:crews.entrySet()) {
             Site site = teen_pro_YT_current.get(crew.getKey());
             if (site == null || !site.level().isLoaded(site.pos()) || !(site.level().getBlockEntity(site.pos()) instanceof ColonyBlockEntity entity)
                     || entity.stage() != ColonyBlockEntity.teen_pro_YT_BUILDING) {
@@ -163,12 +162,23 @@ public final class ColonySites {
             }
             if (entity.paused()) { teen_pro_YT_dirty=true; continue; }
             int initial=entity.progress();
-            int worked = 0;
-            for (LifeState builder : crew.getValue()) {
-                if (worked++ >= teen_pro_YT_CREW) break;
+            var team=crew.getValue();
+            for (var member:team) {
+                var builder=member.state();
                 int actions = 1 + builder.level(Skill.CONSTRUCTION) / 8;
+                if (builder.experience().quality(colonyloom.core.life.state.SkillTree.BUILD)>.25
+                        && (tick/teen_pro_YT_settings.ticksPerBlock())%4==0) actions++;
                 boolean finished = false;
-                for (int i = 0; i < actions && !finished; i++) finished = act(site, entity, builder);
+                for (int i = 0; i < actions && !finished; i++) finished = act(site,entity,member,team);
+                if (finished && !entity.upgrading()) {
+                    var plan=kind(entity.getBlockState()).plan();
+                    var check=SiteLedger.inspect(site.level(),entity,plan);
+                    if (check.firstGap>=0) {
+                        entity.progress(check.firstGap);
+                        entity.missing(check.unknown.isEmpty()?null:"unloaded");
+                        finished=false;
+                    }
+                }
                 if (finished) {
                     if (kind(entity.getBlockState())==ColonyBlockKind.WAREHOUSE)
                         WarehouseChests.join(site.level(),entity.origin(),turns(entity.getBlockState().getValue(ColonyBlock.teen_pro_YT_FACING)));
@@ -177,12 +187,19 @@ public final class ColonySites {
                 }
             }
             if (entity.progress()!=initial) blockedUntil.remove(entity);
-            else if (entity.missing()!=null && !"delivery".equals(entity.missing())
+            else if (entity.missing()!=null && !working(entity.missing())
                     && blockedUntil.getOrDefault(entity,0L)<=tick) {
                 blockedUntil.put(entity,tick+200);
                 teen_pro_YT_dirty=true;
             }
         }
+    }
+
+    private static boolean working(String status) {
+        return switch(status) {
+            case "delivery","approach","climb","carried" -> true;
+            default -> false;
+        };
     }
 
     private final java.util.Set<ColonyBlockEntity> checkedWarehouses =
@@ -265,15 +282,35 @@ public final class ColonySites {
         boolean same(BlockPos order,BlockPos goal) {return site.equals(order) && target.equals(goal);}
     }
     private final Map<CitizenEntity,Map<BlockPos,Long>> unreachable=new java.util.WeakHashMap<>();
-    private boolean avoided(CitizenEntity worker,Container from) {
-        return from instanceof BlockEntity block && unreachable.getOrDefault(worker,Map.of())
-                .getOrDefault(block.getBlockPos(),0L)>teen_pro_YT_tick;
+    boolean blockedStore(CitizenEntity worker,BlockPos p) {
+        return unreachable.getOrDefault(worker,Map.of()).getOrDefault(p,0L)>teen_pro_YT_tick;
+    }
+    private BlockPos pickup(Site site,Container from) {
+        var level=site.level();
+        if (from instanceof BlockEntity block) {
+            var pos=block.getBlockPos();
+            return !block.isRemoved() && level.isLoaded(pos) && level.getBlockEntity(pos)==block ? pos : null;
+        }
+        var town=teen_pro_YT_service.registry().colony(site.colony());
+        if (town==null || !Campaign.npc(teen_pro_YT_service,town)) return null;
+        for (var hall:ColonyBlocks.loaded(level)) {
+            if (site.colony().equals(hall.colony()) && !hall.isRemoved() && hall.provisions()==from
+                    && kind(hall.getBlockState())==ColonyBlockKind.TOWN_HALL)
+                return stand(level,hall.origin(),hall.getBlockState().getValue(ColonyBlock.teen_pro_YT_FACING));
+        }
+        return null;
+    }
+
+    private boolean avoided(Site site,CitizenEntity worker,Container from) {
+        var pos=pickup(site,from);
+        return pos==null || blockedStore(worker,pos);
     }
     static Trip journey(Trip old,BlockPos site,BlockPos target,long tick) {
         return old!=null && old.same(site,target)?old:new Trip(site,target,tick+600);
     }
     private final Map<CitizenEntity,Trip> trips = new java.util.WeakHashMap<>();
     private boolean go(CitizenEntity worker,Site site,BlockPos target) {
+        access.remove(worker);
         if (target.distToCenterSqr(worker.getX(),worker.getY(),worker.getZ())<=10
                 && ResidentRoute.clear(worker,target,worker.getEyePosition())) {
             trips.remove(worker);
@@ -286,6 +323,7 @@ public final class ColonySites {
             var skip=unreachable.computeIfAbsent(worker,x->new HashMap<>());
             skip.values().removeIf(t->t<=teen_pro_YT_tick);
             skip.put(target.immutable(),teen_pro_YT_tick+1200);
+            teen_pro_YT_service.minds().routeFailed(worker);
             if (site.level().getBlockEntity(site.pos()) instanceof ColonyBlockEntity hut) {
                 hut.missing("blocked");
                 blockedUntil.put(hut,teen_pro_YT_tick+200);
@@ -303,6 +341,8 @@ public final class ColonySites {
 
     BlockPos approach(UUID colonyId,Mob body) {
         if (body instanceof CitizenEntity worker) {
+            var a=access.get(worker);
+            if (a!=null && a.site().equals(current(colonyId))) return a.foot();
             var trip=trips.get(worker);
             if (trip!=null && trip.expires()>=teen_pro_YT_tick && trip.site().equals(current(colonyId))) return trip.target();
         }
@@ -344,6 +384,9 @@ public final class ColonySites {
         BlockState state = entity.getBlockState();
         ColonyBlockKind kind = kind(state);
         if (kind == null || entity.colony() == null || entity.stage() == ColonyBlockEntity.teen_pro_YT_BUILDING) return false;
+        var town=teen_pro_YT_service.registry().colony(entity.colony());
+        if (town==null || !town.available() || !ColonyGrowth.contains(town.territory(),
+                box(entity.origin(),turns(state.getValue(ColonyBlock.teen_pro_YT_FACING)),kind.plan(),0))) return false;
         entity.upgradeIron(0);
         entity.order(level.getGameTime());
         reschedule(entity);
@@ -446,11 +489,11 @@ public final class ColonySites {
     }
 
     private final Map<CitizenEntity,Long> nextGear=new java.util.WeakHashMap<>();
-    private int builderTier(Site site) {
+    private int builderTier(Site site,CitizenEntity worker) {
         int tier=1;
         for (var hut:ColonyBlocks.loaded(site.level()))
             if (site.colony().equals(hut.colony()) && kind(hut.getBlockState())==ColonyBlockKind.BUILDER_HUT
-                    && (hut.stage()==ColonyBlockEntity.teen_pro_YT_DONE || hut.upgrading())) tier=Math.max(tier,hut.tier());
+                    && hut.pinned(worker.citizenId()) && (hut.stage()==ColonyBlockEntity.teen_pro_YT_DONE || hut.upgrading())) tier=Math.max(tier,hut.tier());
         return tier;
     }
 
@@ -458,9 +501,37 @@ public final class ColonySites {
         return containers(site.level(),site.colony()).stream().map(Store::of).toList();
     }
 
+    private record ToolTrip(BlockPos site,BlockState block) {}
+    private final Map<CitizenEntity,ToolTrip> tools=new java.util.WeakHashMap<>();
     private ItemStack selectTool(Site site,CitizenEntity worker,BlockState state,int tier) {
-        return WorkerGear.tool(worker,sources(site),
+        var tool=WorkerGear.tool(worker,List.of(),
                 s->s.getDestroySpeed(state)>1F && (!state.requiresCorrectToolForDrops() || s.isCorrectToolForDrops(state)),tier);
+        if (tool.isEmpty() && state.requiresCorrectToolForDrops() && !teen_pro_YT_settings.freeMaterials())
+            tools.put(worker,new ToolTrip(site.pos(),state));
+        return tool;
+    }
+    private boolean collectTool(Site site,CitizenEntity worker,LifeState builder,int tier) {
+        var trip=tools.get(worker);
+        if (trip==null) return false;
+        if (!trip.site().equals(site.pos()) || !selectTool(site,worker,trip.block(),tier).isEmpty()) {
+            tools.remove(worker);
+            return false;
+        }
+        for (var stock:sources(site)) {
+            var bin=stock.container();
+            if (avoided(site,worker,bin)) continue;
+            for (int slot=stock.from();slot<stock.to();slot++) {
+                var stack=bin.getItem(slot);
+                if (stack.isEmpty() || WorkerGear.rank(stack)>tier || !stack.isCorrectToolForDrops(trip.block())
+                        || stack.getDestroySpeed(trip.block())<=1F) continue;
+                if (fetch(site,worker,new Supply(bin,slot,stack.copyWithCount(1)),1)!=null) tools.remove(worker);
+                return true;
+            }
+        }
+        tools.remove(worker);
+        teen_pro_YT_service.jobs().supply().toolOrder(builder.colonyId(),builder.citizenId(),trip.block(),tier,teen_pro_YT_tick);
+        waitForTool(builder,trip.block());
+        return false;
     }
 
     private void waitForTool(LifeState builder,BlockState state) {
@@ -473,7 +544,7 @@ public final class ColonySites {
 
     private boolean clear(Site site,CitizenEntity worker,BlockPos pos,int tier,LifeState builder) {
         var level=site.level();
-        if (level.getBlockEntity(site.pos()) instanceof ColonyBlockEntity e && returnToSite(worker,site,e)) return false;
+        if (level.getBlockEntity(site.pos()) instanceof ColonyBlockEntity e && !positionFor(site,e,worker,pos,null)) return false;
         var state=level.getBlockState(pos);
         ItemStack tool=selectTool(site,worker,state,tier);
         if (tool.isEmpty() && state.requiresCorrectToolForDrops() && !teen_pro_YT_settings.freeMaterials()) {
@@ -493,8 +564,40 @@ public final class ColonySites {
         return true;
     }
 
+    private boolean deliverIron(Site site,ColonyBlockEntity hut,CitizenEntity worker,List<Builder> team) {
+        if (teen_pro_YT_settings.freeMaterials()) return !returnToSite(worker,site,hut);
+        int cost=hut.upgradeIron();
+        int remaining=cost;
+        var delivered=new ArrayList<Store>();
+        var bounds=box(hut.origin(),turns(hut.getBlockState().getValue(ColonyBlock.teen_pro_YT_FACING)),
+                kind(hut.getBlockState()).plan(),3);
+        for (var member:team) {
+            var actor=member.worker();
+            var bag=actor.inventory();
+            remaining-=bag.countItem(Items.IRON_INGOT);
+            if (bounds.contains(actor.blockPosition())) delivered.add(Store.of(bag));
+        }
+        if (remaining>0) {
+            for (var bin:containers(site.level(),site.colony())) {
+                if (avoided(site,worker,bin)) continue;
+                var source=find(bin,Items.IRON_INGOT);
+                if (source==null) continue;
+                var got=fetch(site,worker,source,remaining);
+                hut.missing(got==null && !trips.containsKey(worker)?"full":"delivery");
+                return false;
+            }
+            trips.remove(worker);
+            hut.missing("iron_ingot");
+            return false;
+        }
+        if (returnToSite(worker,site,hut)) {hut.missing("delivery");return false;}
+        if (ColonyStock.take(delivered,List.of(ColonyStock.Need.of(Items.IRON_INGOT,cost)))) return true;
+        hut.missing("carried");
+        return false;
+    }
+
     private boolean renovate(Site site,ColonyBlockEntity entity,LifeState builder,CitizenEntity worker,
-                             ColonyBlockKind kind,int turns,int tier) {
+                             ColonyBlockKind kind,int turns,int tier,List<Builder> team) {
         var level=site.level();
         boolean repair=entity.repairing();
         var cells=repair?Renovation.details(kind.plan()):Renovation.work(kind.plan(),entity.tier());
@@ -510,13 +613,7 @@ public final class ColonySites {
                 if (!level.isLoaded(at)) return false;
                 if (!part.installed(level.getBlockState(at))) { entity.progress(i); return false; }
             }
-            if (returnToSite(worker,site,entity)) return false;
-            if (teen_pro_YT_settings.freeMaterials()) return true;
-            var iron=new ArrayList<>(sources(site));
-            iron.addFirst(Store.of(worker.inventory()));
-            if (ColonyStock.take(iron,List.of(ColonyStock.Need.of(Items.IRON_INGOT,entity.upgradeIron())))) return true;
-            entity.missing("iron_ingot");
-            return false;
+            return deliverIron(site,entity,worker,team);
         }
         var part=cells.get(index);
         var cell=part.cell();
@@ -546,26 +643,26 @@ public final class ColonySites {
         if (!teen_pro_YT_settings.freeMaterials() && bag.countItem(material)==0) {
             Supply available=null;
             for (Container chest:containers(level,site.colony())) {
-                if (avoided(worker,chest)) continue;
+                if (avoided(site,worker,chest)) continue;
                 for (int i=0;i<chest.getContainerSize();i++) if (chest.getItem(i).is(material)) {
                     available=new Supply(chest,i,chest.getItem(i).copyWithCount(1));
                     break;
                 }
                 if (available!=null) break;
             }
-            if (available==null || fetch(site,worker,available,Math.min(16,cells.size()-index))==null) {
+            if (available==null || fetch(site,worker,available,Math.min(16,Renovation.missing(level,entity,part.tier())))==null) {
                 if (available==null) trips.remove(worker);
                 entity.missing(trips.containsKey(worker)?"delivery":repair?"detail"+part.tier():"masonry");
                 return false;
             }
         }
-        if (returnToSite(worker,site,entity)) return false;
+        if (!positionFor(site,entity,worker,pos,null)) return false;
         var next=ColonyMaterials.state(new ItemStack(material),Direction.NORTH);
         if (next==null || crowded(level,pos,next)) return false;
         var loot=old.canBeReplaced() || teen_pro_YT_settings.freeMaterials() ? List.<ItemStack>of()
                 : Block.getDrops(old,level,pos,null,worker,tool);
-        if (!level.setBlock(pos,next,Block.UPDATE_ALL)) return false;
-        if (!teen_pro_YT_settings.freeMaterials()) ColonyStock.takeOne(List.of(Store.of(bag)),s->s.is(material));
+        Supply payment=teen_pro_YT_settings.freeMaterials()?new Supply(null,0,new ItemStack(material)):find(bag,material);
+        if (payment==null || !payment.place(()->level.setBlock(pos,next,Block.UPDATE_ALL))) return false;
         WorkRole.wear(tool);
         bag.setChanged();
         for (var drop:loot) {
@@ -578,31 +675,36 @@ public final class ColonySites {
         return false;
     }
 
-    private boolean act(Site site, ColonyBlockEntity entity, LifeState builder) {
+    private boolean act(Site site,ColonyBlockEntity entity,Builder member,List<Builder> team) {
+        var builder=member.state();
+        var worker=member.worker();
         ServerLevel level = site.level();
         BlockPos hut = entity.origin();
         BlockState hutState = entity.getBlockState();
         ColonyBlockKind kind = kind(hutState);
         if (kind == null) return false;
         int turns = turns(hutState.getValue(ColonyBlock.teen_pro_YT_FACING));
-        if (!(teen_pro_YT_service.entity(builder.citizenId()) instanceof CitizenEntity worker)
-                || worker.level()!=level || !worker.isAlive() || worker.survival().active() || worker.isQuarantined()
-                || teen_pro_YT_service.campaign().deployed(worker.getUUID())) return false;
-        int tier=builderTier(site);
+        int tier=builderTier(site,worker);
         if (teen_pro_YT_tick>=nextGear.getOrDefault(worker,0L)) {
             nextGear.put(worker,teen_pro_YT_tick+200);
-            WorkerGear.armor(worker,sources(site),tier);
+            WorkerGear.armor(worker,sources(site).stream().filter(s->s.container() instanceof BlockEntity b
+                    && b.getBlockPos().distToCenterSqr(worker.position())<=12 && ResidentRoute.clear(worker,b.getBlockPos(),worker.getEyePosition())).toList(),tier);
         }
-        if (entity.upgrading()) return renovate(site,entity,builder,worker,kind,turns,tier);
+        if (collectTool(site,worker,builder,tier)) return false;
+        if (entity.upgrading()) return renovate(site,entity,builder,worker,kind,turns,tier,team);
         List<BuildCell> cells = kind.plan().cells();
         int index = entity.progress();
         if (entity.repairing() && entity.tier()>1 && index>=cells.size())
-            return renovate(site,entity,builder,worker,kind,turns,tier);
+            return renovate(site,entity,builder,worker,kind,turns,tier,team);
         for (int skips = 0; index < cells.size() && skips < teen_pro_YT_SKIPS; skips++) {
             BuildCell cell = cells.get(index);
             BlockPos pos = world(hut, turns, cell.x(), cell.y(), cell.z());
-            if (!level.isLoaded(pos)) break;
-            if (pos.equals(entity.getBlockPos()) || level.isOutsideBuildHeight(pos)) { index++; continue; }
+            if (pos.equals(entity.getBlockPos())) { index++; continue; }
+            if (level.isOutsideBuildHeight(pos)) {
+                if (cell.material()==BuildMaterial.CLEAR) {index++; continue;}
+                return waitAt(entity,index,"height");
+            }
+            if (!level.isLoaded(pos)) return waitAt(entity,index,"unloaded");
             BlockState state = level.getBlockState(pos);
             BuildMaterial material = cell.material();
             if (material == BuildMaterial.CLEAR) {
@@ -614,20 +716,19 @@ public final class ColonySites {
                 return worked(site, entity, builder, pos, index, cells.size());
             }
             if (entity.repairing() && Renovation.upgraded(kind.plan(),cell,entity.tier())) {index++;continue;}
-            if (ColonyMaterials.matches(material, state) || Renovation.installed(cell,state)) { index++; continue; }
+            if (SiteLedger.installed(level,pos,cell,turns)) { index++; continue; }
             if (entity.repairing() && !repairSpace(state)) {entity.skip();index++;continue;}
             if (!state.canBeReplaced()) {
                 if (clearable(level, pos, state)) {
                     if (!clear(site,worker,pos,tier,builder)) return false;
                     return worked(site, entity, builder, pos, index, cells.size());
                 }
-                entity.skip();
-                index++;
-                continue;
+                return waitAt(entity,index,"blocked");
             }
             Direction direction = direction(cell.facing(), turns);
             BlockPos head = material == BuildMaterial.BED ? pos.relative(direction) : null;
             if (head != null) {
+                if (!level.isLoaded(head)) return waitAt(entity,index,"unloaded");
                 BlockState headState = level.getBlockState(head);
                 if (entity.repairing() && !repairSpace(headState)) {entity.skip();index++;continue;}
                 if (!headState.canBeReplaced()) {
@@ -635,48 +736,60 @@ public final class ColonySites {
                         if (!clear(site,worker,head,tier,builder)) return false;
                         return worked(site, entity, builder, head, index, cells.size());
                     }
-                    entity.skip();
-                    index++;
-                    continue;
+                    return waitAt(entity,index,"blocked");
                 }
             }
-            Supply supply = supply(site, entity, material,worker,cells,index);
+            if (overlaps(worker,pos,head)) {
+                positionFor(site,entity,worker,pos,head);
+                entity.progress(index);
+                return false;
+            }
+            int enRoute=0;
+            for (var other:team) if (other.worker()!=worker)
+                for (var stack:other.worker().inventory().getItems())
+                    if (ColonyMaterials.matches(material,stack)) enRoute+=stack.getCount();
+            Supply supply=supply(site,entity,material,worker,cells,index,enRoute);
             if (supply == null) {
                 entity.progress(index);
                 if (trips.containsKey(worker)) { entity.missing("delivery"); return false; }
+                if (enRoute>0) {entity.missing("carried");return false;}
+                if (anotherTask(site,entity,team,cells,index,turns)) return false;
                 if (worker.inventory().getItems().stream().noneMatch(ItemStack::isEmpty)) {
-                    entity.missing("full");
-                    return false;
+                    for (var bin:containers(level,site.colony())) {
+                        for (int slot=0;slot<bin.getContainerSize();slot++) {
+                            var stack=bin.getItem(slot);
+                            if (ColonyMaterials.matches(material,stack) && ColonyStock.room(List.of(Store.of(worker.inventory())),stack)==0) {
+                                entity.missing("full");
+                                return false;
+                            }
+                        }
+                    }
                 }
                 entity.missing(material.id());
                 complain(builder, material);
                 return false;
             }
-            if (returnToSite(worker,site,entity)) return false;
+            if (!positionFor(site,entity,worker,pos,head)) {entity.progress(index);return false;}
             BlockState placed = ColonyMaterials.state(supply.stack(), direction);
             if (placed != null && head != null) placed = placed.hasProperty(BedBlock.PART) ? placed.setValue(BedBlock.PART, BedPart.FOOT) : null;
             if (placed == null || !placed.canSurvive(level, pos)) {
-                entity.skip();
-                index++;
-                continue;
+                var check=SiteLedger.inspect(level,entity,kind.plan());
+                return waitAt(entity,check.firstGap>=0 && check.firstGap<index?check.firstGap:index,"support");
             }
             if (crowded(level, pos, placed) || head != null && crowded(level, head, placed)) {
-                entity.progress(index);
-                if (entity.patient(teen_pro_YT_PATIENCE)) return false;
-                entity.skip();
-                index++;
-                continue;
+                return waitAt(entity,index,"occupied");
             }
-            if (!supply.available()) return false;
             BlockState oldHead=head==null?null:level.getBlockState(head);
             if (material == BuildMaterial.STAIRS || material == BuildMaterial.FENCE) placed = Block.updateFromNeighbourShapes(placed, level, pos);
-            if (!level.setBlock(pos,placed,Block.UPDATE_ALL)) return false;
-            if (head!=null && !level.setBlock(head,placed.setValue(BedBlock.PART,BedPart.HEAD),Block.UPDATE_ALL)) {
+            var next=placed;
+            if (!supply.place(()->{
+                if (!level.setBlock(pos,next,Block.UPDATE_ALL)) return false;
+                if (head==null || level.setBlock(head,next.setValue(BedBlock.PART,BedPart.HEAD),Block.UPDATE_ALL)) return true;
                 level.setBlock(pos,state,Block.UPDATE_CLIENTS|Block.UPDATE_SUPPRESS_DROPS);
-                if (oldHead!=null) level.setBlock(head,oldHead,Block.UPDATE_CLIENTS|Block.UPDATE_SUPPRESS_DROPS);
+                level.setBlock(head,oldHead,Block.UPDATE_CLIENTS|Block.UPDATE_SUPPRESS_DROPS);
                 return false;
-            }
-            supply.take();
+            })) return false;
+            teen_pro_YT_service.minds().success(builder,colonyloom.core.life.state.SkillTree.BUILD,Skill.CONSTRUCTION);
             entity.chosen(material.id(),ColonyMaterials.id(supply.stack()));
             level.playSound(null, pos, placed.getSoundType().getPlaceSound(), SoundSource.BLOCKS, 0.9F, 0.85F);
             entity.missing(null);
@@ -687,13 +800,56 @@ public final class ColonySites {
         return index >= cells.size() && !(entity.repairing() && entity.tier()>1);
     }
 
+    private final Map<ColonyBlockEntity,Long> nextSearch=new java.util.WeakHashMap<>();
+
+    private boolean anotherTask(Site site,ColonyBlockEntity hut,List<Builder> crew,List<BuildCell> cells,int index,int turns) {
+        if (nextSearch.getOrDefault(hut,0L)>teen_pro_YT_tick) return false;
+        nextSearch.put(hut,teen_pro_YT_tick+40);
+        var level=site.level();
+        var plan=kind(hut.getBlockState()).plan();
+        var available=new EnumMap<BuildMaterial,Integer>(BuildMaterial.class);
+        var wanted=plan.materials(0).keySet();
+        for (var member:crew) tally(member.worker().inventory(),available,wanted);
+        for (var bin:containers(level,site.colony()))
+            if (crew.stream().anyMatch(member->!avoided(site,member.worker(),bin))) tally(bin,available,wanted);
+        var waiting=cells.get(index);
+        available.remove(waiting.material());
+        if (available.isEmpty()) return false;
+        for (int i=0;i<cells.size();i++) {
+            var c=cells.get(i);
+            if (c.y()>waiting.y() || !available.containsKey(c.material()) || c.material()==BuildMaterial.BED
+                    || hut.repairing() && Renovation.upgraded(plan,c,hut.tier())) continue;
+            var at=world(hut.origin(),turns,c.x(),c.y(),c.z());
+            if (at.equals(hut.getBlockPos()) || !level.isLoaded(at) || !repairSpace(level.getBlockState(at))
+                    || level.isOutsideBuildHeight(at) || c.y()>=0 && !level.getBlockState(at.below()).isFaceSturdy(level,at.below(),Direction.UP)
+                    || !level.getEntitiesOfClass(LivingEntity.class,new AABB(at)).isEmpty()) continue;
+            // The final world audit revisits every deferred cell, including after a save and reload.
+            hut.progress(i);
+            hut.missing(null);
+            return true;
+        }
+        return false;
+    }
+
+    private static boolean waitAt(ColonyBlockEntity entity,int index,String reason) {
+        if (entity.progress()!=index) entity.progress(index);
+        entity.missing(reason);
+        return false;
+    }
+
     private boolean worked(Site site, ColonyBlockEntity entity, LifeState builder, BlockPos pos, int index, int total) {
         entity.progress(index);
         entity.rested();
         teen_pro_YT_spots.put(site.colony(), pos.immutable());
         Entity body = teen_pro_YT_service.entity(builder.citizenId());
         if (body instanceof LivingEntity living) {
-            living.swing(InteractionHand.MAIN_HAND);
+            if (Boolean.getBoolean("colonyloom.traceConstruction"))
+                com.mojang.logging.LogUtils.getLogger().info("Builder {} worked at {} eyeDistance={}",builder.citizenId(),pos,
+                        living.getEyePosition().distanceTo(net.minecraft.world.phys.Vec3.atCenterOf(pos)));
+            living.swing(InteractionHand.MAIN_HAND,true);
+            var state=site.level().getBlockState(pos);
+            if (!state.isAir()) site.level().sendParticles(new net.minecraft.core.particles.BlockParticleOption(
+                    net.minecraft.core.particles.ParticleTypes.BLOCK,state),pos.getX()+.5,pos.getY()+.8,pos.getZ()+.5,5,.23,.16,.23,.025);
             if (living instanceof Mob mob) mob.getLookControl().setLookAt(pos.getX() + 0.5D, pos.getY() + 0.5D, pos.getZ() + 0.5D);
         }
         return index >= total;
@@ -719,6 +875,7 @@ public final class ColonySites {
     private void complete(Site site, ColonyBlockEntity entity) {
         ServerLevel level = site.level();
         ColonyBlockKind kind = kind(entity.getBlockState());
+        if (!entity.repairing() && !entity.upgrading()) ColonyGrowth.complete(teen_pro_YT_service,level,entity);
         if (entity.upgrading()) {
             entity.improve();
             entity.upgradeIron(0);
@@ -736,6 +893,109 @@ public final class ColonySites {
             if (player.blockPosition().closerThan(site.pos(), teen_pro_YT_NOTICE_RANGE)) player.sendSystemMessage(message);
     }
 
+    private record Access(BlockPos site,BlockPos target,BlockPos foot,int lift,long deadline) {}
+    private final Map<CitizenEntity,Access> access=new java.util.WeakHashMap<>();
+    static boolean withinReach(net.minecraft.world.phys.Vec3 eyes,BlockPos block) {
+        return eyes.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(block))<=25.0;
+    }
+    private boolean climb(CitizenEntity worker,Access job) {
+        if (job.deadline()<=teen_pro_YT_tick) {
+            var skip=unreachable.computeIfAbsent(worker,k->new HashMap<>());
+            skip.values().removeIf(t->t<=teen_pro_YT_tick);
+            skip.put(job.foot(),teen_pro_YT_tick+400);
+            return false;
+        }
+        if (!worker.isAlive() || worker.isQuarantined() || worker.isSleeping() || worker.survival().active()
+                || trips.containsKey(worker)
+                || !(worker.level() instanceof ServerLevel level) || !level.isLoaded(job.site())
+                || !(level.getBlockEntity(job.site()) instanceof ColonyBlockEntity hut)
+                || hut.paused() || hut.stage()!=ColonyBlockEntity.teen_pro_YT_BUILDING
+                || !job.site().equals(current(hut.colony())) || ColonyBlocks.rig==null) return false;
+        var resident=teen_pro_YT_service.life().byBody(worker.citizenId());
+        if (resident==null || resident.activity()==null || !resident.activity().performing()
+                || !LifeIds.teen_pro_YT_WORK_SITE.equals(resident.activity().activityId())) return false;
+        if (job.lift()==0) return true;
+        var foot=job.foot();
+        if (Math.hypot(worker.getX()-foot.getX()-.5,worker.getZ()-foot.getZ()-.5)>.74) return true;
+        var rig=ColonyBlocks.rig.get();
+        int high=Math.clamp((int)Math.floor(worker.getY()-foot.getY())+1,0,job.lift());
+        for (int i=0;i<=high;i++) {
+            var next=foot.above(i);
+            var old=level.getBlockState(next);
+            if (old.is(rig)) continue;
+            if (!old.isAir() || !withinReach(worker.getEyePosition(),next) || !level.setBlockAndUpdate(next,rig.defaultBlockState())) return false;
+            level.scheduleTick(next,rig,80);
+            worker.swing(InteractionHand.MAIN_HAND);
+            break;
+        }
+        worker.getNavigation().stop();
+        worker.setDeltaMovement((foot.getX()+.5-worker.getX())*.25,
+                Math.clamp((foot.getY()+job.lift()+.08-worker.getY())*.35,-.12,.19),(foot.getZ()+.5-worker.getZ())*.25);
+        worker.fallDistance=0;
+        return true;
+    }
+
+    private static boolean overlaps(CitizenEntity worker,BlockPos target,BlockPos head) {
+        var body=worker.getBoundingBox();
+        return body.intersects(new AABB(target)) || head!=null && body.intersects(new AABB(head));
+    }
+
+    private boolean positionFor(Site site,ColonyBlockEntity hut,CitizenEntity worker,BlockPos target,BlockPos head) {
+        if (withinReach(worker.getEyePosition(),target) && (head==null || withinReach(worker.getEyePosition(),head))
+                && !overlaps(worker,target,head)) {
+            trips.remove(worker);
+            access.remove(worker);
+            return true;
+        }
+        trips.remove(worker);
+        var known=access.get(worker);
+        if (known!=null && known.site().equals(site.pos()) && known.target().equals(target) && known.deadline()>teen_pro_YT_tick) return false;
+        var level=site.level();
+        var town=teen_pro_YT_service.colony(site.colony());
+        if (town==null) return false;
+        var area=town.territory();
+        var skip=unreachable.getOrDefault(worker,Map.of());
+        double best=Double.MAX_VALUE;
+        Access chosen=null;
+        int base=hut.origin().getY();
+        for (int dx=-4;dx<=4;dx++) for (int dz=-4;dz<=4;dz++) {
+            if (dx*dx+dz*dz>16 || dx==0 && dz==0) continue;
+            int x=target.getX()+dx,z=target.getZ()+dz;
+            if (x<area.minX() || x>area.maxX() || z<area.minZ() || z>area.maxZ()) continue;
+            for (int dy:new int[]{0,1,-1,2,-2}) {
+                var feet=new BlockPos(x,base+dy,z);
+                if (skip.getOrDefault(feet,0L)>teen_pro_YT_tick || !ResidentRoute.safe(worker,feet)
+                        || head!=null && x==head.getX() && z==head.getZ()) continue;
+                if (overlaps(worker,target,head) && Math.hypot(worker.getX()-x-.5,worker.getZ()-z-.5)<.85) continue;
+                var eyes=net.minecraft.world.phys.Vec3.atBottomCenterOf(feet).add(0,worker.getEyeHeight(),0);
+                int rise=0;
+                while (rise<20 && (!withinReach(eyes.add(0,rise,0),target)
+                        || head!=null && !withinReach(eyes.add(0,rise,0),head))) rise++;
+                if (rise>=20) continue;
+                double score=worker.distanceToSqr(x+.5,feet.getY(),z+.5)+rise*30+dx*dx+dz*dz;
+                if (score>=best) continue;
+                boolean clear=true;
+                for (int j=0;j<=rise+1 && rise>0;j++) {
+                    var state=level.getBlockState(feet.above(j));
+                    if (!state.isAir() && !(state.getBlock() instanceof colonyloom.minecraft.life.block.BuilderRig)) {clear=false;break;}
+                }
+                if (!clear) continue;
+                best=score;
+                chosen=new Access(site.pos(),target,feet,rise,teen_pro_YT_tick+180);
+            }
+        }
+        if (chosen==null) {
+            access.remove(worker);
+            hut.missing("access");
+        } else {
+            access.put(worker,chosen);
+            hut.missing(chosen.lift()>0?"climb":"approach");
+            var state=teen_pro_YT_service.life().byBody(worker.citizenId());
+            if (state!=null) teen_pro_YT_service.hurry(state.citizenId());
+        }
+        return false;
+    }
+    boolean exactApproach(Mob worker) {return access.containsKey(worker);}
     private boolean returnToSite(CitizenEntity worker,Site site,ColonyBlockEntity entity) {
         var state=entity.getBlockState();
         var facing=state.getValue(ColonyBlock.teen_pro_YT_FACING);
@@ -746,8 +1006,10 @@ public final class ColonySites {
         return false;
     }
 
+    private record Source(BlockPos site,BlockPos pos,BuildMaterial material,String preferred,int slot,long until) {}
+    private final Map<CitizenEntity,Source> preferredStock=new java.util.WeakHashMap<>();
     private Supply supply(Site site, ColonyBlockEntity entity, BuildMaterial material,CitizenEntity worker,
-                          List<BuildCell> cells,int index) {
+                          List<BuildCell> cells,int index,int enRoute) {
         if (teen_pro_YT_settings.freeMaterials()) return new Supply(null, 0, new ItemStack(ColonyMaterials.free(material)));
         var inventory=worker.inventory();
         for (int i=0;i<inventory.getContainerSize();i++) {
@@ -755,29 +1017,100 @@ public final class ColonySites {
             if (ColonyMaterials.matches(material,stack)) return new Supply(inventory,i,stack.copyWithCount(1));
         }
         int batch=1;
-        while (batch<16 && index+batch<cells.size() && cells.get(index+batch).material()==material) batch++;
+        int turns=turns(entity.getBlockState().getValue(ColonyBlock.teen_pro_YT_FACING));
+        for (int i=index+1;i<Math.min(cells.size(),index+16);i++) {
+            var cell=cells.get(i);
+            if (cell.material()!=material) break;
+            var at=world(entity.origin(),turns,cell.x(),cell.y(),cell.z());
+            if (!site.level().isLoaded(at) || at.equals(entity.getBlockPos())) continue;
+            if (entity.repairing() && (Renovation.upgraded(kind(entity.getBlockState()).plan(),cell,entity.tier())
+                    || !repairSpace(site.level().getBlockState(at)))) continue;
+            if (!SiteLedger.installed(site.level(),at,cell,turns)) batch++;
+        }
+        batch-=enRoute;
+        if (batch<=0) {trips.remove(worker);return null;}
         String preferred = entity.chosen(material.id());
+        var known=preferredStock.get(worker);
+        if (known!=null && known.until()>teen_pro_YT_tick && known.site().equals(site.pos())
+                && known.material()==material && java.util.Objects.equals(preferred,known.preferred())
+                && !blockedStore(worker,known.pos()) && site.level().isLoaded(known.pos())
+                && site.level().getBlockEntity(known.pos()) instanceof Container bin
+                && storage(site.level().getBlockEntity(known.pos())) && known.slot()<bin.getContainerSize()
+                && containers(site.level(),site.colony()).contains(bin)) {
+            var stack=bin.getItem(known.slot());
+            if (ColonyMaterials.matches(material,stack))
+                return fetch(site,worker,new Supply(bin,known.slot(),stack.copyWithCount(1)),batch);
+        }
+        preferredStock.remove(worker);
         Supply fallback = null;
+        double nearest=Double.MAX_VALUE;
         for (Container container : containers(site.level(), site.colony())) {
-            if (avoided(worker,container)) continue;
+            var at=pickup(site,container);
+            if (at==null || blockedStore(worker,at)) continue;
             for (int slot = 0; slot < container.getContainerSize(); slot++) {
                 ItemStack stack = container.getItem(slot);
                 if (!ColonyMaterials.matches(material, stack)) continue;
                 Supply found = new Supply(container, slot, stack.copyWithCount(1));
-                if (preferred == null || preferred.equals(ColonyMaterials.id(stack))) return fetch(site,worker,found,batch);
-                if (fallback == null) fallback = found;
+                double distance=at.distSqr(worker.blockPosition());
+                if (preferred!=null && !preferred.equals(ColonyMaterials.id(stack))) distance+=256;
+                if (distance<nearest) {fallback=found;nearest=distance;}
+                break;
             }
         }
         if (fallback==null) trips.remove(worker);
+        else if (fallback.container() instanceof BlockEntity block)
+            preferredStock.put(worker,new Source(site.pos(),block.getBlockPos(),material,preferred,fallback.slot(),teen_pro_YT_tick+80));
         return fallback==null?null:fetch(site,worker,fallback,batch);
     }
 
-    private Supply fetch(Site site,CitizenEntity worker,Supply from,int batch) {
-        if (from.container() instanceof BlockEntity block && go(worker,site,block.getBlockPos())) return null;
-        trips.remove(worker);
+    private static Supply find(Container bin,net.minecraft.world.item.Item item) {
+        for (int i=0;i<bin.getContainerSize();i++) {
+            var stack=bin.getItem(i);
+            if (stack.is(item)) return new Supply(bin,i,stack.copyWithCount(1));
+        }
+        return null;
+    }
+
+    private void unload(Site site,CitizenEntity worker,ItemStack wanted) {
         var bag=worker.inventory();
-        if (ColonyStock.move(List.of(Store.of(from.container(),from.slot(),from.slot()+1)),List.of(Store.of(bag)),
-                s->ItemStack.isSameItemSameComponents(s,from.stack()),batch)==0) return null;
+        var bins=containers(site.level(),site.colony());
+        int selected=-1;
+        BlockPos target=null;
+        Container dest=null;
+        double best=Double.MAX_VALUE;
+        for (int i=0;i<bag.getContainerSize();i++) {
+            var stack=bag.getItem(i);
+            if (!(stack.getItem() instanceof net.minecraft.world.item.BlockItem) || !stack.isStackable()
+                    || stack.is(wanted.getItem())) continue;
+            boolean material=false;
+            for (var m:BuildMaterial.values()) if (ColonyMaterials.matches(m,stack)) { material=true; break; }
+            for (var bin:bins) {
+                if (!(bin instanceof BlockEntity block) || blockedStore(worker,block.getBlockPos())) continue;
+                double score=worker.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(block.getBlockPos()))+(material?1.0E8:0);
+                if (score>=best || ColonyStock.room(List.of(Store.of(bin)),stack)<stack.getCount()) continue;
+                best=score;
+                selected=i;
+                target=block.getBlockPos();
+                dest=bin;
+            }
+        }
+        if (selected<0) {trips.remove(worker);return;}
+        if (go(worker,site,target)) return;
+        var stack=bag.getItem(selected);
+        SiteTransfer.transfer(bag,selected,stack.copyWithCount(1),dest,stack.getCount());
+    }
+
+    private Supply fetch(Site site,CitizenEntity worker,Supply from,int batch) {
+        var at=pickup(site,from.container());
+        if (at==null || blockedStore(worker,at)) {trips.remove(worker);return null;}
+        var bag=worker.inventory();
+        if (ColonyStock.room(List.of(Store.of(bag)),from.stack())==0) {
+            unload(site,worker,from.stack());
+            return null;
+        }
+        if (go(worker,site,at)) return null;
+        trips.remove(worker);
+        if (SiteTransfer.transfer(from.container(),from.slot(),from.stack(),bag,batch)==0) return null;
         for (int i=0;i<bag.getContainerSize();i++)
             if (ItemStack.isSameItemSameComponents(bag.getItem(i),from.stack())) return new Supply(bag,i,from.stack());
         return null;
@@ -805,6 +1138,19 @@ public final class ColonySites {
                     && kind(hall.getBlockState())==ColonyBlockKind.TOWN_HALL) stock.add(hall.provisions());
         return stock;
     }
+    // Take at most one loaf. Nutrition is still committed by the normal food work order.
+    void takeMeal(ServerLevel level,UUID colony,CitizenEntity citizen) {
+        for (var stock:containers(level,colony)) {
+            if (!(stock instanceof BlockEntity block) || block.getBlockPos().distToCenterSqr(citizen.getEyePosition())>9
+                    || !ResidentRoute.clear(citizen,block.getBlockPos(),citizen.getEyePosition())) continue;
+            if (ColonyStock.move(List.of(Store.of(stock)),List.of(Store.of(citizen.inventory())),
+                    s->s.is(net.minecraft.world.item.Items.BREAD),1)>0) {
+                citizen.swing(InteractionHand.MAIN_HAND,true);
+                return;
+            }
+        }
+    }
+
     public void restock(UUID colonyId) { teen_pro_YT_stores.remove(colonyId); }
 
     private static boolean storage(BlockEntity entity) { return entity instanceof ChestBlockEntity || entity instanceof BarrelBlockEntity; }
@@ -816,7 +1162,7 @@ public final class ColonySites {
             BlockState state = entity.getBlockState();
             ColonyBlockKind kind = kind(state);
             if (kind == null) continue;
-            boolean source = kind.storage() || kind == ColonyBlockKind.BUILDER_HUT || kind == ColonyBlockKind.TOWN_HALL || entity.stage() == ColonyBlockEntity.teen_pro_YT_BUILDING;
+            boolean source = kind==ColonyBlockKind.RESIDENCE || kind.storage() || kind == ColonyBlockKind.BUILDER_HUT || kind == ColonyBlockKind.TOWN_HALL || entity.stage() == ColonyBlockEntity.teen_pro_YT_BUILDING;
             if (!source) continue;
             storages(level, entity.origin(), state, found, teen_pro_YT_STORES);
             if (found.size() >= teen_pro_YT_STORES) break;
@@ -842,79 +1188,75 @@ public final class ColonySites {
         return state.isAir() && state.getFluidState().isEmpty();
     }
 
-    private static Map<BuildMaterial,Integer> remaining(ServerLevel level,ColonyBlockEntity h,BuildPlan plan,int from,Map<BuildMaterial,Integer> placed) {
-        Map<BuildMaterial,Integer> result=new EnumMap<>(BuildMaterial.class);
-        int facing=turns(h.getBlockState().getValue(ColonyBlock.teen_pro_YT_FACING));
-        for (int i=0;i<plan.cells().size();i++) {
-            BuildCell c=plan.cells().get(i);
-            if (c.material()==BuildMaterial.CLEAR || h.repairing() && Renovation.upgraded(plan,c,h.tier())) continue;
-            var p=world(h.origin(),facing,c.x(),c.y(),c.z());
-            if (level.isOutsideBuildHeight(p) || p.equals(h.getBlockPos())) continue;
-            if (level.isLoaded(p)) {
-                var old=level.getBlockState(p);
-                if (ColonyMaterials.matches(c.material(),old) || Renovation.installed(c,old)) {
-                    boolean intact=true;
-                    if (c.material()==BuildMaterial.BED) {
-                        var head=p.relative(direction(c.facing(),facing));
-                        intact=old.hasProperty(BedBlock.PART) && old.getValue(BedBlock.PART)==BedPart.FOOT
-                                && level.isLoaded(head) && level.getBlockState(head).is(old.getBlock())
-                                && level.getBlockState(head).getValue(BedBlock.PART)==BedPart.HEAD;
-                    }
-                    if (intact) placed.merge(c.material(),1,Integer::sum);
-                    continue;
-                }
-                if (h.repairing()) {
-                    if (!repairSpace(old)) continue;
-                    if (c.material()==BuildMaterial.BED) {
-                        var head=p.relative(direction(c.facing(),facing));
-                        if (level.isLoaded(head) && !repairSpace(level.getBlockState(head))) continue;
-                    }
-                }
-            }
-            if (i>=from) result.merge(c.material(),1,Integer::sum);
+    private record Builder(LifeState state,CitizenEntity worker) {}
+
+    private Builder activeBuilder(LifeState state,ServerLevel level) {
+        Activity activity=state.activity();
+        if (state.deceased() || state.body()==null || activity==null || !activity.performing()
+                || !LifeIds.teen_pro_YT_WORK_SITE.equals(activity.activityId())) return null;
+        var citizen=teen_pro_YT_service.registry().findCitizen(state.body()).orElse(null);
+        if (citizen==null || !LifeIds.teen_pro_YT_BUILDER.equals(citizen.professionId())) return null;
+        if (!(teen_pro_YT_service.entity(state.citizenId()) instanceof CitizenEntity worker)
+                || worker.level()!=level || !worker.isAlive() || worker.isSleeping() || worker.isQuarantined()
+                || worker.survival().active() || teen_pro_YT_service.campaign().deployed(worker.getUUID())) return null;
+        return new Builder(state,worker);
+    }
+
+    List<Store> carriers(ServerLevel level,UUID colony) {
+        Site site=teen_pro_YT_current.get(colony);
+        if (site==null || site.level()!=level) return List.of();
+        var result=new ArrayList<Store>();
+        for (var state:teen_pro_YT_service.life().states()) {
+            if (!colony.equals(state.colonyId())) continue;
+            var member=activeBuilder(state,level);
+            if (member!=null) result.add(Store.of(member.worker().inventory()));
+            if (result.size()==teen_pro_YT_CREW) break;
         }
         return result;
     }
 
+    List<Store> carriers(ServerLevel level,ColonyBlockEntity hut) {
+        if (hut.colony()==null || hut.paused() || !hut.getBlockPos().equals(current(hut.colony()))) return List.of();
+        return carriers(level,hut.colony());
+    }
+
+    private static void tally(Container bin,Map<BuildMaterial,Integer> result,java.util.Set<BuildMaterial> materials) {
+        for (int i=0;i<bin.getContainerSize();i++) {
+            var stack=bin.getItem(i);
+            if (stack.isEmpty()) continue;
+            for (var material:materials) if (ColonyMaterials.matches(material,stack)) {
+                result.merge(material,stack.getCount(),Integer::sum);
+                break;
+            }
+        }
+    }
+
     public Status status(ServerLevel level, ColonyBlockEntity entity) { return status(level,entity,true); }
     Status status(ServerLevel level, ColonyBlockEntity entity,boolean countStock) {
-        ColonyBlockKind kind = kind(entity.getBlockState());
-        if (kind == null) return new Status(entity.stage(), 0, 0, 0, null, Map.of(), Map.of(),Map.of(),Map.of());
-        BuildPlan plan = kind.plan();
-        if (entity.upgrading()) return new Status(entity.stage(),entity.progress(),
-                Renovation.work(plan,entity.tier()).size()+1,0,null,Map.of(),Map.of(),Map.of(),Map.of());
-        int from = entity.stage() == ColonyBlockEntity.teen_pro_YT_BUILDING ? entity.progress() : 0;
-        Map<BuildMaterial,Integer> placed=new EnumMap<>(BuildMaterial.class);
-        Map<BuildMaterial,Integer> caravan=new EnumMap<>(BuildMaterial.class);
-        Map<BuildMaterial, Integer> needed = entity.stage() == ColonyBlockEntity.teen_pro_YT_DONE ? Map.of() : remaining(level,entity,plan,from,placed);
-        Map<BuildMaterial, Integer> stock = new EnumMap<>(BuildMaterial.class);
-        if (countStock && entity.stage()!=ColonyBlockEntity.teen_pro_YT_DONE && entity.colony() != null && !teen_pro_YT_settings.freeMaterials()) {
-            var materials=plan.materials(0).keySet();
-            var all=new java.util.LinkedHashSet<>(containers(level,entity.colony()));
-            all.addAll(caravans(level,entity.colony()));
-            for (Container container:all) {
-                var supplies=container instanceof BlockEntity?stock:caravan;
-                for (int slot = 0; slot < container.getContainerSize(); slot++) {
-                    ItemStack stack = container.getItem(slot);
-                    if (stack.isEmpty()) continue;
-                    for (BuildMaterial material : materials)
-                        if (ColonyMaterials.matches(material, stack)) supplies.merge(material, stack.getCount(), Integer::sum);
-                }
+        var kind=kind(entity.getBlockState());
+        if (kind==null || entity.upgrading() || entity.stage()==ColonyBlockEntity.teen_pro_YT_DONE) {
+            int total=kind==null?0:kind.plan().blocks(),done=total;
+            if (kind!=null && entity.upgrading()) {
+                total=Renovation.work(kind.plan(),entity.tier()).size()+1;
+                done=total-1-Renovation.missing(level,entity,entity.tier());
             }
+            return new Status(entity.stage(),done,total,0,null,Map.of(),Map.of(),Map.of(),Map.of(),Map.of(),Map.of());
         }
-        BuildMaterial missing = null;
-        if (entity.stage() == ColonyBlockEntity.teen_pro_YT_BUILDING && entity.missing() != null)
-            for (BuildMaterial material : BuildMaterial.values()) if (material.id().equals(entity.missing())) missing = material;
-        int done = entity.stage() == ColonyBlockEntity.teen_pro_YT_DONE ? plan.blocks() : placed.values().stream().mapToInt(Integer::intValue).sum();
-        int total=plan.blocks();
-        if (entity.repairing() && entity.tier()>1) {
-            for (var c:plan.cells()) if (c.material()!=BuildMaterial.CLEAR && Renovation.upgraded(plan,c,entity.tier())) total--;
-            for (int t=1;t<entity.tier();t++) {
-                var parts=Renovation.work(plan,t);
-                total+=parts.size();
-                done+=parts.size()-Renovation.missing(level,entity,t);
-            }
+        var actual=SiteLedger.inspect(level,entity,kind.plan());
+        var stock=new EnumMap<BuildMaterial,Integer>(BuildMaterial.class);
+        var cargo=new EnumMap<BuildMaterial,Integer>(BuildMaterial.class);
+        var carried=new EnumMap<BuildMaterial,Integer>(BuildMaterial.class);
+        if (countStock && entity.colony()!=null && !teen_pro_YT_settings.freeMaterials()) {
+            var materials=kind.plan().materials(0).keySet();
+            for (var bin:containers(level,entity.colony()))
+                if (bin instanceof BlockEntity) tally(bin,stock,materials);
+            for (var bin:caravans(level,entity.colony())) tally(bin,cargo,materials);
+            for (var store:carriers(level,entity)) tally(store.container(),carried,materials);
         }
-        return new Status(entity.stage(), done, total, entity.skipped(), missing, needed, stock,placed,caravan);
+        BuildMaterial missing=null;
+        if (entity.stage()==ColonyBlockEntity.teen_pro_YT_BUILDING && entity.missing()!=null)
+            for (var m:BuildMaterial.values()) if (m.id().equals(entity.missing()) && actual.needed.containsKey(m)) missing=m;
+        return new Status(entity.stage(),actual.done,actual.total,entity.skipped(),missing,actual.needed,
+                stock,actual.placed,cargo,carried,actual.unknown);
     }
 }

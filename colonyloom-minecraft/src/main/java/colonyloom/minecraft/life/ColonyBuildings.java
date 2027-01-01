@@ -163,8 +163,17 @@ public final class ColonyBuildings {
                 int builders = builders(context, entity.colony());
                 lines.add(new Line(RichText.key("screen.colonyloom.site.builders"), Integer.toString(builders), -1));
                 if (builders == 0) lines.add(new Line(RichText.key("screen.colonyloom.site.need_builder"), "", -1));
-                if ("full".equals(entity.missing())) lines.add(new Line("Ожидание","Освободите место в сумке строителя",-1));
-                if ("tool".equals(entity.missing())) lines.add(new Line("Ожидание","Нужен инструмент по уровню мастерской",-1));
+                String wait=WorkerNeeds.waiting(entity.missing());
+                if (!wait.isBlank()) lines.add(new Line("Сейчас",wait,-1));
+                var kindNext=ColonySites.kind(entity.getBlockState());
+                if (kindNext!=null && !entity.upgrading() && entity.progress()<kindNext.plan().cells().size()) {
+                    var next=kindNext.plan().cells().get(entity.progress());
+                    int rot=ColonySites.turns(entity.getBlockState().getValue(ColonyBlock.teen_pro_YT_FACING));
+                    var at=ColonySites.world(entity.origin(),rot,next.x(),next.y(),next.z());
+                    lines.add(new Line("Место работы",at.toShortString(),-1));
+                    lines.add(new Line("Следующий шаг",next.material()==colonyloom.core.life.structure.BuildMaterial.CLEAR?"Расчистка":
+                            RichText.key(ColonyMaterials.key(next.material())),-1));
+                }
                 if (status.missing() != null) lines.add(new Line(RichText.of("screen.colonyloom.site.waiting", RichText.key(ColonyMaterials.key(status.missing()))), "", -1));
                 choices.add(new Choice(teen_pro_YT_CANCEL, RichText.key("screen.colonyloom.site.cancel"), manager));
             }
@@ -197,6 +206,7 @@ public final class ColonyBuildings {
             var jobKind=ColonySites.kind(entity.getBlockState());
             if (jobKind.profession()!=null) lines.add(new Line("Снаряжение до уровня "+entity.tier(),limit,-1));
         }
+        var carried=context.life().sites().carriers(level,entity);
         if (entity.upgrading() || entity.stage()==ColonyBlockEntity.teen_pro_YT_DONE && entity.tier()<5) {
             var plan=ColonySites.kind(entity.getBlockState()).plan();
             var masonry=Renovation.block(entity.tier());
@@ -226,10 +236,11 @@ public final class ColonyBuildings {
                 for (var item:List.of(masonry,net.minecraft.world.item.Items.IRON_INGOT)) {
                     int need=item==masonry?remaining:cost;
                     int have=ColonyStock.count(stores,s->s.is(item));
-                    if (have<need) lines.add(new Line("Не хватает",item==masonry?"Кладка × "+(need-have):"Железо × "+(need-have),-1));
+                    int bag=ColonyStock.count(carried,s->s.is(item));
+                    if (have+bag<need) lines.add(new Line("Не хватает",item==masonry?"Кладка × "+(need-have-bag):"Железо × "+(need-have-bag),-1));
                     int cargo=ColonyStock.count(reserve,s->s.is(item));
                     int total=item==masonry?cells.size():cost;
-                    lines.add(new SiteBill(total-need,total,have,cargo,false).line(RichText.key(item.getDescriptionId())));
+                    lines.add(new SiteBill(total-need,total,have,cargo,false,bag,0).line(RichText.key(item.getDescriptionId())));
                 }
                 boolean yard=plan.cells().stream().noneMatch(Renovation::foundation);
                 lines.add(new Line("Инструмент",yard?"Лопата или кирка":"Кирка",-1));
@@ -247,18 +258,16 @@ public final class ColonyBuildings {
             for (int t=1;t<entity.tier();t++) {
                 var item=Renovation.block(t);
                 int need=Renovation.missing(level,entity,t);
-                if (need>0) lines.add(new SiteBill(0,need,ColonyStock.count(stores,s->s.is(item)),0,free)
+                if (need>0) lines.add(new SiteBill(0,need,ColonyStock.count(stores,s->s.is(item)),0,free,ColonyStock.count(carried,s->s.is(item)),0)
                         .line(RichText.key(item.getDescriptionId())));
             }
         }
         for (var entry:plan.materials(0).entrySet()) {
             var key=entry.getKey();
-            int total=entry.getValue();
-            if (entity.repairing()) for (var c:plan.cells())
-                if (c.material()==key && Renovation.upgraded(plan,c,entity.tier())) total--;
+            int total=status.placed().getOrDefault(key,0)+status.needed().getOrDefault(key,0)+status.unknown().getOrDefault(key,0);
             if (total<=0) continue;
             var bill=new SiteBill(status.placed().getOrDefault(key,0),total,
-                    status.stock().getOrDefault(key,0),status.caravan().getOrDefault(key,0),free);
+                    status.stock().getOrDefault(key,0),status.caravan().getOrDefault(key,0),free,status.carried().getOrDefault(key,0),status.unknown().getOrDefault(key,0));
             lines.add(bill.line(RichText.key(ColonyMaterials.key(key))));
         }
     }
@@ -310,7 +319,7 @@ public final class ColonyBuildings {
             lines.add(new Line(RichText.of("screen.colonyloom.hut.workers", LifeCards.profession(profession)), Integer.toString(workers.size()), -1));
             for (int i = 0; i < Math.min(teen_pro_YT_WORKERS, workers.size()); i++) lines.add(new Line(name(context, workers.get(i)), status(context, hut, workers.get(i)), -1));
             if (workers.size() > teen_pro_YT_WORKERS) lines.add(new Line(RichText.of("screen.colonyloom.hut.more", Integer.toString(workers.size() - teen_pro_YT_WORKERS)), "", -1));
-            choices.add(new Choice(teen_pro_YT_HIRE, RichText.of("screen.colonyloom.hut.hire", LifeCards.profession(profession)), hut.manager()));
+            choices.add(new Choice(teen_pro_YT_HIRE, RichText.of("screen.colonyloom.hut.hire", LifeCards.profession(profession)), hut.manager() && workers.isEmpty()));
             work(hut, lines);
         }
         if (hut.kind().storage()) {
@@ -423,7 +432,7 @@ public final class ColonyBuildings {
         List<Candidate> candidates=new ArrayList<>();
         for (var c:context.registry().citizens(hut.colony().colonyId())) {
             if (c.lifecycle()!=CitizenRecord.Lifecycle.ALIVE || free && c.professionId()!=null) continue;
-            if (profession.equals(c.professionId()) && (WorkRole.of(hut.kind())==null || hut.entity().pinned(c.citizenId()))) continue;
+            if (hut.entity().pinned(c.citizenId())) continue;
             var state=context.life()==null?null:context.life().life().byBody(c.citizenId());
             if (state!=null && (state.deceased() || state.child())) continue;
             candidates.add(new Candidate(c,state==null?0:state.level(skill)));
@@ -440,10 +449,10 @@ public final class ColonyBuildings {
         for (int i=page*perPage;i<Math.min(candidates.size(),page*perPage+perPage);i++) {
             var c=candidates.get(i);
             var worker=c.citizen();
-            boolean eligible=worker.assignedWorkId()==null || profession.equals(worker.professionId());
+            boolean eligible=hut.entity().canAssign(worker.citizenId()) && (worker.assignedWorkId()==null || profession.equals(worker.professionId()));
             lines.add(new Line(name(context,worker),job(worker.professionId()),Math.min(100,c.level()*5)));
             lines.add(new Line("#colonyloom.skill."+skill.id(),Integer.toString(c.level()),-1));
-            choices.add(new Choice(teen_pro_YT_PICK+worker.citizenId(),eligible?"Назначить":"На задании",eligible));
+            choices.add(new Choice(teen_pro_YT_PICK+worker.citizenId(),eligible?"Назначить":hut.entity().staff().isEmpty()?"На задании":"Место занято",eligible));
         }
         choices.add(new Choice(tab+":"+page,"Обновить",true));
         choices.add(new Choice("open","В здание",true));
@@ -462,12 +471,12 @@ public final class ColonyBuildings {
         String profession = hut.kind().profession();
         var resident=context.life()==null?null:context.life().life().byBody(citizenId);
         if (resident!=null && (resident.deceased() || resident.child())) return "Нужен взрослый житель";
-        if (WorkRole.of(hut.kind())!=null && !hut.entity().canAssign(citizenId)) return "Нет свободного места для назначения";
+        if (!hut.entity().canAssign(citizenId)) return "Нет свободного места для назначения";
         if (citizen.assignedWorkId()!=null && !profession.equals(citizen.professionId())) return "Сначала дождитесь окончания поручения";
         List<String> answer=profession.equals(citizen.professionId()) ? List.of() : run(context,player,"colonyloom citizen assign "+citizenId+" "+profession);
         CitizenRecord after = context.registry().findCitizen(citizenId).orElse(null);
         if (after == null || !profession.equals(after.professionId())) return plain(answer);
-        if (context.life()!=null && WorkRole.of(hut.kind())!=null) {
+        if (context.life()!=null) {
             if (!hut.entity().assign(citizenId,true)) return "Нет свободного места для назначения";
             for (var other:colonyloom.minecraft.life.block.ColonyBlocks.loaded(hut.level()))
                 if (other!=hut.entity() && hut.colony().colonyId().equals(other.colony())) other.assign(citizenId,false);
@@ -563,11 +572,7 @@ public final class ColonyBuildings {
         List<CitizenRecord> found = new ArrayList<>();
         for (CitizenRecord citizen : context.registry().citizens(hut.colony().colonyId())) {
             if (citizen.lifecycle()!=CitizenRecord.Lifecycle.ALIVE || !hut.kind().profession().equals(citizen.professionId())) continue;
-            if (context.life()!=null && WorkRole.of(hut.kind())!=null) {
-                var state=context.life().life().byBody(citizen.citizenId());
-                var assigned=state==null?null:context.life().jobs().workplace(state.citizenId());
-                if (assigned!=null ? !hut.pos().equals(assigned) : !hut.entity().pinned(citizen.citizenId())) continue;
-            }
+            if (!hut.entity().pinned(citizen.citizenId())) continue;
             found.add(citizen);
         }
         found.sort(Comparator.comparing(CitizenRecord::citizenId));

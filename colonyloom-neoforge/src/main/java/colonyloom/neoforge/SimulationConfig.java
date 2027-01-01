@@ -24,14 +24,14 @@ public final class SimulationConfig {
     private final ModConfigSpec.ConfigValue<Object> managedNanos;
     private volatile RawSnapshot pending;
     private RawSnapshot processed;
-    private SimulationLimits current = SimulationLimits.development().withResource(Resource.COLONIES,24).withResource(Resource.CITIZENS,SimulationLimits.MAX_CITIZENS);
+    private SimulationLimits current = SimulationLimits.village();
 
     private record RawSnapshot(Object[] resources, Object[] budgets, Object managedNanos) {}
 
     public SimulationConfig(ModContainer container) {
         Objects.requireNonNull(container);
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
-        SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,24).withResource(Resource.CITIZENS,SimulationLimits.MAX_CITIZENS);
+        SimulationLimits defaults = SimulationLimits.village();
         // Preserve invalid values for whole-snapshot rejection instead of NeoForge silently
         // replacing individual negative/zero values with defaults during reload correction.
         for (Resource resource : RESOURCES) {
@@ -56,7 +56,7 @@ public final class SimulationConfig {
     private void reloaded(ModConfigEvent.Reloading event) { capture(event.getConfig()); }
     private void unloaded(ModConfigEvent.Unloading event) {
         if (event.getConfig().getSpec() == spec) {
-            SimulationLimits defaults = SimulationLimits.development().withResource(Resource.COLONIES,24).withResource(Resource.CITIZENS,SimulationLimits.MAX_CITIZENS);
+            SimulationLimits defaults = SimulationLimits.village();
             Object[] resources = new Object[RESOURCES.length];
             Object[] budgets = new Object[BUDGETS.length];
             for (Resource resource : RESOURCES) resources[resource.ordinal()] = defaults.resource(resource);
@@ -122,7 +122,8 @@ public final class SimulationConfig {
             case COLONIES -> 24;
             case CITIZENS -> SimulationLimits.MAX_CITIZENS;
             case WORKS, STORAGE_SLOTS, DELIVERIES_AND_PRODUCTION_ORDERS -> 8192;
-            case DEMANDS, GRAPH_NODES, CHUNK_DEMANDS -> 16384;
+            case DEMANDS, GRAPH_NODES -> 16384;
+            case CHUNK_DEMANDS -> SimulationLimits.MAX_CHUNK_LINKS;
             case COVERAGE_SHARES, GRAPH_EDGES, RESERVATIONS_AND_ALLOCATIONS,
                     WAIT_REGISTRATIONS, SPATIAL_INDEX_LINKS, CACHE_ENTRIES -> 32768;
             case READY_ENTRIES -> 4096;

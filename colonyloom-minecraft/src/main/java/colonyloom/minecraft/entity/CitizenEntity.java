@@ -164,7 +164,7 @@ public final class CitizenEntity extends PathfinderMob {
         return player.openMenu(new SimpleMenuProvider(
                 (containerId, playerInventory, menuPlayer) ->
                         new CitizenInventoryMenu(containerId, playerInventory, this, authorization),
-                getDisplayName())).isPresent();
+                net.minecraft.network.chat.Component.literal("Ряд 5 • Шлем, грудь, ноги, обувь"))).isPresent();
     }
 
     boolean canOpenInventory(ServerPlayer player) {

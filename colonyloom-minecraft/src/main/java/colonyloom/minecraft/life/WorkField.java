@@ -29,8 +29,9 @@ final class WorkField extends WorkRole {
     }
     @Override void act(WorkContext c) {
         boolean bees=c.post().kind()==ColonyBlockKind.BEEKEEPER;
-        if (!ColonyStock.empty(c.bag())) {
-            if (deliver(c,s->true)==Drop.FULL) full(c);
+        java.util.function.Predicate<ItemStack> product=s->bees?s.is(Items.HONEYCOMB) || s.is(Items.HONEY_BOTTLE):s.is(ItemTags.FLOWERS);
+        if (ColonyStock.count(c.bag(),product)>0) {
+            if (deliver(c,product)==Drop.FULL) full(c);
             c.pause(15);
             return;
         }
@@ -59,18 +60,26 @@ final class WorkField extends WorkRole {
             }
             if (bees) {
                 var shears=tool(c,Items.SHEARS);
-                if (shears.isEmpty()) {missing="Нужны ножницы";break;}
-                if (!c.level().setBlock(p,state.setValue(BeehiveBlock.HONEY_LEVEL,0),Block.UPDATE_ALL)) continue;
-                wear(shears);
-                c.collect(new ItemStack(Items.HONEYCOMB,3));
+                boolean bottle=shears.isEmpty() || c.jobs().supply().requested(c,new ItemStack(Items.HONEY_BOTTLE));
+                var glass=bottle?ColonyStock.takeOne(c.stock(),s->s.is(Items.GLASS_BOTTLE)):ItemStack.EMPTY;
+                if (glass.isEmpty() && shears.isEmpty()) {missing="Нужны ножницы или бутылочка";break;}
+                if (!c.level().setBlock(p,state.setValue(BeehiveBlock.HONEY_LEVEL,0),Block.UPDATE_ALL)) {
+                    c.collect(glass);
+                    continue;
+                }
+                if (!glass.isEmpty()) c.collect(new ItemStack(Items.HONEY_BOTTLE));
+                else {
+                    wear(shears);
+                    c.collect(new ItemStack(Items.HONEYCOMB,3));
+                }
             } else {
-                if (ColonyStock.takeOne(c.own(),s->s.is(Items.BONE_MEAL)).isEmpty()) {
+                if (ColonyStock.takeOne(c.stock(),s->s.is(Items.BONE_MEAL)).isEmpty()) {
                     missing="В сундуке нет костной муки";break;
                 }
                 c.collect(new ItemStack(state.getBlock().asItem()));
             }
             c.busy(RichText.literal(bees?"Срезаю соты":"Выращиваю цветы"));
-            c.learn(Skill.FARMING);c.swing(p);c.pause(c.pace(Skill.FARMING,120));return;
+            c.produced();c.learn(Skill.FARMING);c.swing(p);c.pause(c.pace(Skill.FARMING,120));return;
         }
         rest(c,RichText.literal(missing));c.pause(80);
     }

@@ -29,6 +29,106 @@ class SettlementControlTest {
         return new ColonyBlockEntity(BlockPos.ZERO,Blocks.BARREL.defaultBlockState());
     }
 
+    @Test void cargoIsNotInstalledAndUnavailableChunksAreNotSupply() {
+        var bill=new SiteBill(2,15,3,200,false,4,1);
+        assertEquals(5,bill.shortage());
+        assertEquals(13,bill.percent());
+        assertEquals(bill,SiteBill.read(bill.line("logs")));
+        var legacy=new colonyloom.minecraft.life.net.LifePayloads.Line("wood","site2,2,15,3,200,0",100);
+        assertEquals(new SiteBill(2,15,3,200,false),SiteBill.read(legacy));
+        assertEquals(0,new SiteBill(0,20,20,700,false,12,0).percent());
+    }
+
+    @Test void bedNeedsTheCorrectFootAndMatchingHead() {
+        var dir=net.minecraft.core.Direction.EAST;
+        var foot=Blocks.RED_BED.defaultBlockState().setValue(net.minecraft.world.level.block.BedBlock.FACING,dir)
+                .setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.FOOT);
+        var head=foot.setValue(net.minecraft.world.level.block.BedBlock.PART,net.minecraft.world.level.block.state.properties.BedPart.HEAD);
+        assertTrue(SiteLedger.completeBed(foot,head,dir));
+        assertFalse(SiteLedger.completeBed(foot,foot,dir));
+        assertFalse(SiteLedger.completeBed(foot,Blocks.AIR.defaultBlockState(),dir));
+        assertFalse(SiteLedger.completeBed(foot,head,dir.getOpposite()));
+        assertFalse(SiteLedger.completeBed(head,foot,dir));
+    }
+
+    @Test void deniedOrFakedExtractionNeverCreditsTheBuilder() {
+        for (boolean fake:List.of(false,true)) {
+            var bin=new SimpleContainer(1) {
+                @Override public ItemStack removeItem(int slot,int count) {
+                    return fake?getItem(slot).copyWithCount(count):ItemStack.EMPTY;
+                }
+            };
+            var bag=new SimpleContainer(1);
+            var expected=new ItemStack(Items.OAK_LOG);
+            bin.setItem(0,expected.copyWithCount(5));
+            assertEquals(0,SiteTransfer.transfer(bin,0,expected,bag,3));
+            var sources=List.of(ColonyStock.Store.of(bin));
+            assertEquals(0,ColonyStock.move(sources,List.of(ColonyStock.Store.of(bag)),s->true,5));
+            assertTrue(ColonyStock.takeOne(sources,s->true).isEmpty());
+            assertFalse(ColonyStock.take(sources,List.of(ColonyStock.Need.of(Items.OAK_LOG,3))));
+            assertFalse(SiteTransfer.place(bin,0,expected,()->fail("fake debit")));
+            assertTrue(bag.isEmpty());
+            assertEquals(5,bin.countItem(Items.OAK_LOG));
+        }
+    }
+
+    @Test void failedSecondDebitRestoresTheWholeOrder() {
+        var bin=new SimpleContainer(2) {
+            private int attempts;
+            @Override public ItemStack removeItem(int slot,int amount) {
+                return ++attempts==2?ItemStack.EMPTY:super.removeItem(slot,amount);
+            }
+        };
+        for (int i=0;i<2;i++) bin.setItem(i,new ItemStack(Items.IRON_INGOT,2));
+        var order=List.of(ColonyStock.Need.of(Items.IRON_INGOT,4));
+        var stores=List.of(ColonyStock.Store.of(bin));
+        assertFalse(ColonyStock.take(stores,order));
+        assertEquals(4,bin.countItem(Items.IRON_INGOT));
+        assertTrue(ColonyStock.take(stores,order));
+        assertTrue(bin.isEmpty());
+    }
+
+    @Test void staleSlotFullBagAndSelfTransfersAreSafe() {
+        var bin=new SimpleContainer(new ItemStack(Items.OAK_LOG,5));
+        var bag=new SimpleContainer(new ItemStack(Items.OAK_LOG,63));
+        var expected=new ItemStack(Items.OAK_LOG);
+        assertEquals(0,SiteTransfer.transfer(bin,0,new ItemStack(Items.OAK_PLANKS),bag,2));
+        assertEquals(0,SiteTransfer.transfer(bin,0,expected,bin,3));
+        assertEquals(1,SiteTransfer.transfer(bin,0,expected,bag,4));
+        assertEquals(0,SiteTransfer.transfer(bin,0,expected,bag,4));
+        assertEquals(4,bin.countItem(Items.OAK_LOG));
+        assertEquals(64,bag.countItem(Items.OAK_LOG));
+    }
+
+    @Test void debitIsVisibleBeforeInstallationAndFailedPlacementIsRefunded() {
+        var bin=new SimpleContainer(new ItemStack(Items.OAK_LOG,2));
+        var expected=new ItemStack(Items.OAK_LOG);
+        assertFalse(SiteTransfer.place(bin,0,expected,()->{
+            assertEquals(1,bin.countItem(Items.OAK_LOG));
+            return false;
+        }));
+        assertEquals(2,bin.countItem(Items.OAK_LOG));
+        assertThrows(IllegalStateException.class,()->SiteTransfer.place(bin,0,expected,()->{throw new IllegalStateException();}));
+        assertEquals(2,bin.countItem(Items.OAK_LOG));
+        assertTrue(SiteTransfer.place(bin,0,expected,()->true));
+        assertTrue(SiteTransfer.place(bin,0,expected,()->true));
+        assertFalse(SiteTransfer.place(bin,0,expected,()->fail("empty bag")));
+        assertTrue(bin.isEmpty());
+    }
+
+    @Test void onlyOnePermanentAppointmentUntilReleased() {
+        var h=hut();
+        var a=UUID.randomUUID();
+        var b=UUID.randomUUID();
+        assertTrue(h.assign(a,true));
+        assertTrue(h.assign(a,true));
+        assertFalse(h.canAssign(b));
+        assertFalse(h.assign(b,true));
+        assertEquals(java.util.Set.of(a),h.staff());
+        h.assign(a,false);
+        assertTrue(h.assign(b,true));
+    }
+
     @Test void savesQueueStaffAndRecipeLimitsIncludingZero() {
         var access=net.minecraft.core.RegistryAccess.fromRegistryOfRegistries(net.minecraft.core.registries.BuiltInRegistries.REGISTRY);
         var h=hut();
@@ -182,11 +282,30 @@ class SettlementControlTest {
                 count++;
             }
         }
-        assertTrue(count>=130);
+        assertEquals(272,count);
         System.out.println("Recipes verified in the settlement ledger = "+count);
         var products=CraftBook.workshop("blacksmith").products();
-        for (var s:List.of("wooden","stone","iron")) for (var tool:List.of("hoe","axe","shovel","pickaxe","sword"))
+        for (var s:List.of("wooden","stone","iron","diamond")) for (var tool:List.of("hoe","axe","shovel","pickaxe","sword"))
             assertTrue(products.contains("minecraft:"+s+"_"+tool));
+    }
+    @Test void everyWorkingBuildingHasAnExecutor() {
+        var roles=new java.util.HashSet<String>();
+        for (var kind:ColonyBlockKind.values()) {
+            if (kind.profession()==null) continue;
+            roles.add(kind.profession());
+            if (kind==BUILDER_HUT) continue;
+            var executor=WorkRole.of(kind);
+            assertNotNull(executor,kind.id());
+            if (executor==WorkRole.teen_pro_YT_POST)
+                assertTrue(java.util.Set.of(GUARD_TOWER,BARRACKS,BARRACKS_TOWER,GATEHOUSE,INFIRMARY,GRAVEYARD,COURIER_HUT)
+                        .contains(kind),kind.id());
+            if (CraftBook.workshop(kind.id())!=null) assertSame(WorkRole.teen_pro_YT_CRAFT,executor);
+        }
+        assertEquals(45,roles.size());
+        var products=CraftBook.workshop("blacksmith").products();
+        for (var material:List.of("leather","golden","iron","diamond"))
+            for (var piece:List.of("boots","leggings","chestplate","helmet"))
+                assertTrue(products.contains("minecraft:"+material+"_"+piece));
     }
     @Test void caravanRequiresUnloadingAndCannotReceiveItsOwnStock() {
         var cargo=new SimpleContainer(2);var real=new SimpleContainer(1);

@@ -9,7 +9,7 @@ import net.minecraft.network.chat.Component;
 import java.util.*;
 
 final class Atlas {
-    private static final int[] COLORS={0xff235b41,0xff207e73,0xffa63624,0xff325889,0xff885e39};
+    private static final int[] COLORS={0xff69c59e,0xff3ab5c2,0xffed6951,0xff7d9de5,0xffd69b58};
     private record Mark(UUID id,int minX,int minZ,int maxX,int maxZ,int kind,int x,int z,int troops,int capital,String name) {}
     private final List<Mark> marks=new ArrayList<>();
     private Mark selected,hovered,home;
@@ -54,12 +54,12 @@ final class Atlas {
         double extent=96;
         for (var m:marks) extent=Math.max(extent,Math.max(Math.abs(m.minX()-origin.getX()),Math.abs(m.minZ()-origin.getZ()))+96);
         scale=(Math.min(w,h)-6)/(2*extent);
-        g.drawString(font,font.plainSubstrByWidth(selected.troops()+" ⚔   "+selected.name(),w),x,y,0x522d17,false);
-        g.fill(left,top,left+w,top+h,0xffbbbbbb);
+        g.drawString(font,font.plainSubstrByWidth(selected.troops()+" ⚔   "+selected.name(),w),x,y,0xffffe7ab,false);
+        g.fill(left,top,left+w,top+h,0xff223934);
         g.enableScissor(left,top,left+w,top+h);
-        for (int i=-512;i<=512;i+=64) {
-            g.fill(px(origin.getX()+i),top,px(origin.getX()+i)+1,top+h,0x33776035);
-            g.fill(left,py(origin.getZ()+i),left+w,py(origin.getZ()+i)+1,0x33776035);
+        for (int i=-1024;i<=1024;i+=64) {
+            g.fill(px(origin.getX()+i),top,px(origin.getX()+i)+1,top+h,0x336a9280);
+            g.fill(left,py(origin.getZ()+i),left+w,py(origin.getZ()+i)+1,0x336a9280);
         }
         hovered=null;
         for (var m:marks) {
@@ -77,18 +77,18 @@ final class Atlas {
                 g.fill(ax-1,ay-1,ax+2,ay+2,0xffffeccc);
             }
         }
-        g.drawString(font,"N",left+w-9,top+3,0x543717,false);
+        g.drawString(font,"N",left+w-9,top+3,0xffdfd9b8,false);
         if (inside(mx,my)) {
             int wx=origin.getX()+(int)Math.round((mx-x0)/scale), wz=origin.getZ()+(int)Math.round((my-y0)/scale);
-            g.drawString(font,wx+" / "+wz,left+3,top+h-11,0x543717,false);
+            g.drawString(font,wx+" / "+wz,left+3,top+h-11,0xffdfd9b8,false);
         }
         g.disableScissor();
-        g.renderOutline(left,top,w,h,0xff505050);
+        g.renderOutline(left,top,w,h,0xffa28555);
         var info=hovered!=null?Component.literal(hovered.name()+" · "+hovered.troops()+" ⚔"):LifeText.any(view.notice());
         int iy=top+h+3;
         for (var line:font.split(info,w)) {
             if (iy>top+h+22) break;
-            g.drawString(font,line,left,iy,0x50331a,false); iy+=10;
+            g.drawString(font,line,left,iy,0xffefe6ca,false); iy+=10;
         }
     }
 }

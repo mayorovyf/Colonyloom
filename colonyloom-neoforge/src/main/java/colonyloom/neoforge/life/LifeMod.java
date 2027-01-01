@@ -109,14 +109,19 @@ public final class LifeMod {
         }
     }
     public static final DeferredHolder<Block, ConstructionTapeBlock> teen_pro_YT_TAPE = teen_pro_YT_BLOCKS.register("construction_tape", () -> new ConstructionTapeBlock(
-            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_YELLOW).noCollission().instabreak().noLootTable().sound(SoundType.WOOL)
+            BlockBehaviour.Properties.of().mapColor(MapColor.COLOR_YELLOW).noCollission().instabreak().sound(SoundType.WOOL)
                     .pushReaction(PushReaction.DESTROY).replaceable().noOcclusion()));
+    static final DeferredHolder<Block,colonyloom.minecraft.life.block.BuilderRig> RIG=teen_pro_YT_BLOCKS.register("builder_rig",
+            ()->new colonyloom.minecraft.life.block.BuilderRig(BlockBehaviour.Properties.of().noCollission().instabreak()
+                    .noLootTable().noOcclusion().replaceable().sound(SoundType.SCAFFOLDING)));
+    static final DeferredHolder<Item,BlockItem> TAPE_ITEM=teen_pro_YT_ITEMS.register("construction_tape",
+            ()->new BlockItem(teen_pro_YT_TAPE.get(),new Item.Properties()));
     public static final DeferredHolder<BlockEntityType<?>, BlockEntityType<ColonyBlockEntity>> teen_pro_YT_COLONY_ENTITY = teen_pro_YT_BLOCK_ENTITIES.register("colony_block",
             () -> BlockEntityType.Builder.of(ColonyBlockEntity::new, teen_pro_YT_COLONY_BLOCKS.values().stream().map(DeferredHolder::get).toArray(Block[]::new)).build(null));
     public static final DeferredHolder<CreativeModeTab, CreativeModeTab> teen_pro_YT_TAB = teen_pro_YT_CREATIVE_TABS.register("colony", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.colonyloom.colony"))
             .icon(() -> new ItemStack(teen_pro_YT_COLONY_ITEMS.get(ColonyBlockKind.TOWN_HALL).get()))
-            .displayItems((parameters, output) -> { output.accept(WAND.get()); output.accept(COMPASS.get()); for (DeferredHolder<Item, BlockItem> item : teen_pro_YT_COLONY_ITEMS.values()) output.accept(item.get()); })
+            .displayItems((parameters, output) -> { output.accept(WAND.get()); output.accept(TAPE_ITEM.get()); output.accept(COMPASS.get()); for (DeferredHolder<Item, BlockItem> item : teen_pro_YT_COLONY_ITEMS.values()) output.accept(item.get()); })
             .build());
     private static final Map<MinecraftServer, MinecraftServerRuntime> teen_pro_YT_RUNTIMES = new IdentityHashMap<>();
     private static final Map<MinecraftServer, MinecraftLifeService> teen_pro_YT_SERVICES = new IdentityHashMap<>();
@@ -133,6 +138,7 @@ public final class LifeMod {
         ColonyBlocks.install(teen_pro_YT_COLONY_ENTITY::get);
         Map<ColonyBlockKind, Supplier<? extends Block>> blocks = new EnumMap<>(ColonyBlockKind.class);
         teen_pro_YT_COLONY_BLOCKS.forEach((kind, block) -> blocks.put(kind, block::get));
+        ColonyBlocks.rig=RIG::get;
         ColonyBlocks.install(teen_pro_YT_TAPE::get, blocks);
         ColonyBlocks.hooks(new ColonyBlocks.Hooks() {
             @Override public void used(ServerLevel level, BlockPos pos, ServerPlayer player, ColonyBlockKind kind) { building(player, pos, null); }
@@ -158,6 +164,7 @@ public final class LifeMod {
         NeoForge.EVENT_BUS.addListener((net.neoforged.neoforge.event.level.ChunkEvent.Load event) -> {
             if (!event.isNewChunk() || !(event.getLevel() instanceof ServerLevel level) || level.dimension() != Level.OVERWORLD) return;
             var chunk = event.getChunk().getPos();
+            level.getServer().execute(()->MinecraftLifeService.generated(level,chunk.x,chunk.z));
             if (Math.floorMod(chunk.x,6)==0 && Math.floorMod(chunk.z,6)==0) {
                 var sim=service(level.getServer());
                 if (sim!=null && sim.active()) sim.ruinLand(chunk.getMiddleBlockX(),chunk.getMiddleBlockZ());
@@ -284,7 +291,8 @@ public final class LifeMod {
 
     private static void stopped(ServerStoppedEvent event) {
         synchronized (LifeMod.class) {
-            teen_pro_YT_SERVICES.remove(event.getServer());
+            var stopped=teen_pro_YT_SERVICES.remove(event.getServer());
+            if (stopped!=null) stopped.stopPlanning();
             teen_pro_YT_RUNTIMES.remove(event.getServer());
             teen_pro_YT_FAILURES.remove(event.getServer());
             teen_pro_YT_EVENT_FAILURES.remove(event.getServer());

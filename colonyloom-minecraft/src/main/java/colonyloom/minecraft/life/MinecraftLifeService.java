@@ -147,11 +147,39 @@ public final class MinecraftLifeService implements LifePort {
 
     public LifeRegistry life() { return teen_pro_YT_life; }
     public LifeController controller() { return teen_pro_YT_controller; }
+    boolean retrainFarmer(UUID town,UUID resident) {
+        try {
+            teen_pro_YT_runtime.core().commands().retrainIdle(town,resident,
+                    colonyloom.minecraft.life.block.ColonyBlockKind.FARMER.profession());
+            return true;
+        } catch (IllegalStateException | IllegalArgumentException unavailable) {return false;}
+    }
+    public boolean fillVacancy(UUID colonyId,UUID citizenId,String profession) {
+        try {
+            teen_pro_YT_runtime.core().commands().fillVacancy(colonyId,citizenId,profession);
+            return true;
+        } catch (IllegalStateException | IllegalArgumentException unavailable) {
+            return false;
+        }
+    }
+
+    public colonyloom.minecraft.runtime.CitizenAdmissionService.Coverage coverage(UUID citizen) {
+        return teen_pro_YT_runtime.citizenAdmission().coverage(citizen);
+    }
     public ColonyRegistry registry() { return teen_pro_YT_runtime.core().registry(); }
     public boolean active() { return teen_pro_YT_life.active(); }
     public int knownPlaces(UUID colonyId) { return teen_pro_YT_places.count(colonyId); }
     public OutfitCatalog outfits() { return teen_pro_YT_outfits; }
     public ColonySites sites() { return teen_pro_YT_sites; }
+    private final MindDirector minds=new MindDirector(this);
+    public void reschedule(LifeState state) {minds.reschedule(state);}
+    public void stopPlanning() {minds.close();}
+    MindDirector minds() {return minds;}
+    @Override public colonyloom.gameplay.life.ai.VillagerMind.Decision think(colonyloom.gameplay.life.Resident r,colonyloom.gameplay.life.Brain.Block phase) {
+        return minds.think(r,phase);
+    }
+    @Override public WorldPosition objective(UUID id) {return minds.objective(id);}
+
     private final Campaign campaign = new Campaign();
     public Campaign campaign() { return campaign; }
     private final Frontier frontier = new Frontier();
@@ -162,7 +190,10 @@ public final class MinecraftLifeService implements LifePort {
         if (VillageQueue.of(world).takeNewWorld() && active() && running() && registry().colonies().isEmpty())
             frontier.bootstrap(this,world);
     }
-    public static void newLand(ServerLevel level,int x, int z) { VillageQueue.of(level).offer(new BlockPos(x,0,z)); }
+    public static void generated(ServerLevel level,int chunkX,int chunkZ) {
+        VillageQueue.of(level).generated(chunkX,chunkZ,level.getGameTime());
+    }
+    public static void newLand(ServerLevel level,int x, int z) { teen_pro_YT_LOGGER.debug("New region {} {}",x,z); VillageQueue.of(level).offer(new BlockPos(x,0,z)); }
     public ColonyMayor mayor() { return teen_pro_YT_mayor; }
     public ColonyJobs jobs() { return teen_pro_YT_jobs; }
     public MinecraftServer server() { return teen_pro_YT_server; }
@@ -189,6 +220,7 @@ public final class MinecraftLifeService implements LifePort {
             teen_pro_YT_environment.tick(settings.scansPerTick());
             teen_pro_YT_places.tick(settings.scansPerTick());
         }
+        minds.tick();
         teen_pro_YT_controller.tick(teen_pro_YT_tick);
         if (active()) {
             if (teen_pro_YT_tick%5==1) frontier.generate(this);
@@ -201,7 +233,50 @@ public final class MinecraftLifeService implements LifePort {
             teen_pro_YT_jobs.tick(teen_pro_YT_tick);
         }
         teen_pro_YT_motion.tick(teen_pro_YT_tick);
+        if (active() && teen_pro_YT_tick%10==0) collectLooseItems();
         flushDisplays();
+    }
+
+    private int collector;
+    private final java.util.Map<Entity,Long> requests=new java.util.WeakHashMap<>();
+    private void collectLooseItems() {
+        var residents=new java.util.ArrayList<>(life().states());
+        int count=Math.min(32,residents.size());
+        for (int n=0;n<count;n++) {
+            if (collector>=residents.size()) collector=0;
+            var state=residents.get(collector++);
+            if (state.deceased() || state.child() || state.body()==null
+                    || !(entity(state.citizenId()) instanceof colonyloom.minecraft.entity.CitizenEntity u)
+                    || u.isQuarantined() || u.isSleeping() || !u.isAlive() || u.survival().active() || campaign.deployed(u.getUUID())) continue;
+            var c=registry().findCitizen(state.body()).orElse(null);
+            var settlement=colony(state.colonyId());
+            if (c==null || c.assignedWorkId()!=null || !state.body().equals(u.citizenId()) || settlement==null || !settlement.available()) continue;
+            if (c.professionId()!=null && u.level().getNearestPlayer(u,10)!=null
+                    && u.level().getGameTime()>=requests.getOrDefault(u,0L)) {
+                requests.put(u,u.level().getGameTime()+280);
+                String request=WorkerNeeds.request(this,state,c.professionId(),u);
+                if (!request.isBlank()) speak(state.citizenId(),request);
+            }
+            if (c.food()<16 && u.level() instanceof ServerLevel level
+                    && !registry().workBoard().foodPending(c.citizenId())
+                    && u.inventory().getItems().stream().noneMatch(s->s.is(net.minecraft.world.item.Items.BREAD))) {
+                teen_pro_YT_sites.takeMeal(level,state.colonyId(),u);
+            }
+            var t=settlement.territory();
+            for (var item:u.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,u.getBoundingBox().inflate(1.2,0.6,1.2))) {
+                if (!item.isAlive() || item.hasPickUpDelay() || item.getItem().isEmpty() || item.getOwner()!=null && item.getOwner()!=u) continue;
+                var at=item.blockPosition();
+                if (!t.contains(new colonyloom.core.colony.WorldPosition(u.level().dimension().location().toString(),at.getX(),at.getY(),at.getZ()))
+                        || !u.hasLineOfSight(item)) continue;
+                var stack=item.getItem();
+                int before=stack.getCount();
+                var rest=u.inventory().addItem(stack.copy());
+                if (before<=rest.getCount()) continue;
+                u.take(item,before-rest.getCount());
+                if (rest.isEmpty()) item.discard(); else item.setItem(rest);
+                break;
+            }
+        }
     }
 
     public void save() {
@@ -432,7 +507,9 @@ public final class MinecraftLifeService implements LifePort {
         if (entity instanceof ResidentChildEntity && teen_pro_YT_children.get(id) == entity) teen_pro_YT_children.remove(id);
         teen_pro_YT_environment.forget(id);
         teen_pro_YT_injuries.remove(id);
-        teen_pro_YT_motion.forget(id, entity);
+        // EntityLeaveLevel can fire while vanilla iterates the section being unloaded.
+        // stopSleeping moves the entity to another section, invalidating that iterator.
+        teen_pro_YT_motion.forget(id, null);
     }
 
     private LifeState adopt(ResidentChildEntity child) {
@@ -470,6 +547,7 @@ public final class MinecraftLifeService implements LifePort {
         if (id == null) return;
         LifeState state = teen_pro_YT_life.state(id);
         if (state == null || state.deceased()) return;
+        if (!(source instanceof LifeDamageSource)) minds.recordRisk(state,entity,true,source.getEntity()!=null);
         teen_pro_YT_deaths.put(id, source instanceof LifeDamageSource life && !life.cause().isEmpty() ? life.cause() : null);
     }
 
@@ -489,6 +567,8 @@ public final class MinecraftLifeService implements LifePort {
         else if (source.is(DamageTypeTags.IS_FIRE)) kind = "fire";
         else if (source.getEntity() != null || source.getDirectEntity() != null || source.is(DamageTypeTags.IS_PROJECTILE)) kind = "attack";
         else kind = "other";
+        if (kind.equals("attack")) minds.attacked(id,entity,source.getEntity());
+        else if (!kind.equals("other")) minds.recordRisk(teen_pro_YT_life.state(id),entity,false,source.getEntity()!=null);
         teen_pro_YT_controller.injured(id, kind);
     }
 
@@ -664,9 +744,58 @@ public final class MinecraftLifeService implements LifePort {
 
     @Override public void display(UUID lifeId) { teen_pro_YT_displays.add(lifeId); }
 
+    @Override public boolean inDanger(UUID lifeId) {
+        return entity(lifeId) instanceof net.minecraft.world.entity.Mob mob &&
+                (SurvivalBrain.alert(mob) || campaign.deployed(mob.getUUID()));
+    }
+
+    private final TownRoutes routes=new TownRoutes(this);
+    TownRoutes routes() {return routes;}
+    @Override public WorldPosition stroll(UUID id) {
+        var state=life().state(id);
+        if (state==null || !(entity(id) instanceof CitizenEntity actor) || actor.survival().active()
+                || actor.isQuarantined() || campaign.deployed(actor.getUUID())) return null;
+        return routes.outing(state,actor,true);
+    }
+    @Override public WorldPosition outing(UUID lifeId,WorldPosition target) {
+        if (!(entity(lifeId) instanceof net.minecraft.world.entity.Mob mob)) return null;
+        var level=mob.level();
+        if (!level.dimension().location().toString().equals(target.dimension())) return null;
+        for (int dy:new int[]{0,1,-1,2,-2,3,-3}) {
+            var feet=new BlockPos(target.x(),target.y()+dy,target.z());
+            if (ResidentRoute.safe(mob,feet))
+                return new WorldPosition(target.dimension(),feet.getX(),feet.getY(),feet.getZ());
+        }
+        return null;
+    }
+
+    @Override public WorldPosition looseItem(UUID lifeId) {
+        if (!(entity(lifeId) instanceof CitizenEntity actor) || actor.isQuarantined()
+                || actor.survival().active() || campaign.deployed(actor.getUUID())) return null;
+        var local=territory(life().state(lifeId).colonyId());
+        if (local==null) return null;
+        var dimension=actor.level().dimension().location().toString();
+        WorldPosition nearest=null;
+        double best=144;
+        int scanned=0;
+        for (var item:actor.level().getEntitiesOfClass(net.minecraft.world.entity.item.ItemEntity.class,
+                actor.getBoundingBox().inflate(12,3,12))) {
+            if (++scanned>24) break;
+            double distance=actor.distanceToSqr(item);
+            if (distance>=best || !item.isAlive() || item.hasPickUpDelay() || item.getOwner()!=null
+                    || !actor.inventory().canAddItem(item.getItem()) || !actor.hasLineOfSight(item)) continue;
+            var at=item.blockPosition();
+            var point=new WorldPosition(dimension,at.getX(),at.getY(),at.getZ());
+            if (!local.contains(point) || !ResidentRoute.safe(actor,at)) continue;
+            nearest=point;
+            best=distance;
+        }
+        return nearest;
+    }
+
     @Override public Job job(UUID lifeId) {
         LifeState state = teen_pro_YT_life.state(lifeId);
-        if (state == null || state.child() || state.deceased()) return null;
+        if (state == null || state.child() || state.deceased() || minds.striking(state)) return null;
         CitizenRecord citizen = registry().findCitizen(state.body()).orElse(null);
         if (citizen == null || citizen.professionId() == null) return null;
         return LifeIds.teen_pro_YT_BUILDER.equals(citizen.professionId()) ? teen_pro_YT_sites.job(state.colonyId()) : teen_pro_YT_jobs.job(lifeId);

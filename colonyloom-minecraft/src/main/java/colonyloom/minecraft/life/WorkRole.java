@@ -38,11 +38,11 @@ abstract class WorkRole {
     static WorkRole of(ColonyBlockKind kind) {
         if (CraftBook.workshop(kind.id()) != null) return teen_pro_YT_CRAFT;
         return switch (kind) {
-            case TOWN_HALL, BUILDER_HUT, CARPENTER_HUT, COURIER_HUT, INFIRMARY, RESIDENCE, TAVERN, WAREHOUSE, MYSTICAL_SITE -> null;
+            case TOWN_HALL, BUILDER_HUT, RESIDENCE, TAVERN, WAREHOUSE, MYSTICAL_SITE -> null;
             case FARMER, PLANTATION -> teen_pro_YT_FARM;
-            case MINER, QUARRY -> EXTRACTION;
+            case MINER, QUARRY, NETHER_WORKER -> EXTRACTION;
             case BEEKEEPER, FLORIST -> FIELD;
-            case SCHOOL, LIBRARY, COMBAT_ACADEMY, ARCHERY -> CLASSROOM;
+            case SCHOOL, LIBRARY, UNIVERSITY, INSTITUTE, COMBAT_ACADEMY, ARCHERY -> CLASSROOM;
             case LUMBERJACK -> teen_pro_YT_WOOD;
             case FISHERMAN -> teen_pro_YT_FISH;
             case STABLE, SHEPHERD, COWBOY, SWINEHERD, CHICKEN_HERDER, RABBIT_HUTCH -> teen_pro_YT_HERD;
@@ -120,6 +120,7 @@ abstract class WorkRole {
         List<Store> to = home ? context.own() : context.depot();
         int moved = ColonyStock.move(bag, to, plain, Integer.MAX_VALUE);
         if (extra > 0) moved += ColonyStock.move(bag, to, stack -> cargo.test(stack) && spare.test(stack), extra);
+        if (moved>0 && !home) context.service().minds().success(context.worker(),colonyloom.core.life.state.SkillTree.LOGISTICS,Skill.HAULING);
         if (moved > 0 && !home) context.learn(Skill.HAULING, Math.max(1, moved / 16));
         return moved < load ? Drop.FULL : Drop.DONE;
     }
@@ -136,9 +137,9 @@ abstract class WorkRole {
     }
 
     static ItemStack tool(WorkContext context, Predicate<ItemStack> kind) {
-        var stores=new ArrayList<>(context.own());
-        stores.addAll(context.depot());
-        return WorkerGear.tool(context.body(),stores,kind,context.building().tier());
+        boolean nearby=context.door().distToCenterSqr(context.body().position())<=16
+                && ResidentRoute.clear(context.body(),context.door(),context.body().getEyePosition());
+        return WorkerGear.tool(context.body(),nearby?context.stock():List.of(),kind,context.building().tier());
     }
 
     static ItemStack tool(WorkContext context, TagKey<Item> tag) { return tool(context, stack -> stack.is(tag)); }
@@ -164,7 +165,20 @@ abstract class WorkRole {
     static final class WorkPost extends WorkRole {
         @Override String activity() { return LifeIds.teen_pro_YT_WORK_POST; }
 
+        static boolean patrol(ColonyBlockKind kind,colonyloom.minecraft.entity.CitizenEntity actor,int tier) {
+            if (kind!=ColonyBlockKind.GUARD_TOWER && kind!=ColonyBlockKind.BARRACKS
+                    && kind!=ColonyBlockKind.BARRACKS_TOWER && kind!=ColonyBlockKind.GATEHOUSE) return false;
+            if (actor.getHealth()<actor.getMaxHealth()*.6f) return false;
+            var hand=actor.getMainHandItem();
+            return hand.is(net.minecraft.tags.ItemTags.SWORDS) && WorkerGear.rank(hand)<=tier
+                    || !WorkerGear.tool(actor,List.of(),s->s.is(net.minecraft.tags.ItemTags.SWORDS),tier).isEmpty();
+        }
+
         @Override void act(WorkContext context) {
+            if (patrol(context.post().kind(),context.body(),context.building().tier())) {
+                context.service().routes().patrol(context);
+                return;
+            }
             var arrival=context.reach(station(context),teen_pro_YT_DOOR_REACH);
             if (arrival==Reach.FAR) {
                 context.idle(RichText.key("screen.colonyloom.work.no_path"));
@@ -172,8 +186,40 @@ abstract class WorkRole {
             }
             boolean walking=arrival==Reach.MOVING;
             context.busy(RichText.key(walking ? "screen.colonyloom.work.going" : "screen.colonyloom.work.at_post"));
+            if (!walking && context.post().kind()==ColonyBlockKind.INFIRMARY) treatPoison(context);
+            if (!walking && context.post().kind()==ColonyBlockKind.GRAVEYARD) tendFlowers(context);
             if (!walking && context.random().nextInt(4) == 0) context.swing(station(context));
             context.pause(60);
+        }
+
+        private void treatPoison(WorkContext c) {
+            var poison=net.minecraft.world.effect.MobEffects.POISON;
+            for (var patient:c.level().getEntitiesOfClass(colonyloom.minecraft.entity.CitizenEntity.class,c.body().getBoundingBox().inflate(3))) {
+                if (!patient.isAlive() || !patient.hasEffect(poison) || !c.body().hasLineOfSight(patient)) continue;
+                var state=c.service().life().byBody(patient.citizenId());
+                if (state==null || !state.colonyId().equals(c.post().colony())) continue;
+                var honey=ColonyStock.takeOne(c.stock(),s->s.is(net.minecraft.world.item.Items.HONEY_BOTTLE));
+                if (honey.isEmpty()) return;
+                if (!patient.removeEffect(poison)) {c.collect(honey);return;}
+                c.collect(new ItemStack(net.minecraft.world.item.Items.GLASS_BOTTLE));
+                c.learn(Skill.MEDICINE);c.swing(patient.blockPosition());
+                return;
+            }
+        }
+
+        private void tendFlowers(WorkContext c) {
+            var blocks=net.minecraft.world.level.block.Blocks.POTTED_POPPY.defaultBlockState();
+            for (var p:BlockPos.betweenClosed(c.body().blockPosition().offset(-2,-1,-2),c.body().blockPosition().offset(2,1,2))) {
+                if (!c.level().isLoaded(p) || !c.level().getBlockState(p).is(net.minecraft.world.level.block.Blocks.FLOWER_POT)
+                        || !blocks.canSurvive(c.level(),p) || !ResidentRoute.clear(c.body(),p,c.body().getEyePosition())
+                        || !c.service().territory(c.post().colony()).contains(new colonyloom.core.colony.WorldPosition(
+                                c.level().dimension().location().toString(),p.getX(),p.getY(),p.getZ()))) continue;
+                var flower=ColonyStock.takeOne(c.stock(),s->s.is(net.minecraft.world.item.Items.POPPY));
+                if (flower.isEmpty()) return;
+                if (!c.level().setBlockAndUpdate(p,blocks)) c.collect(flower);
+                else {c.learn(Skill.FARMING);c.swing(p);}
+                return;
+            }
         }
 
         @Override void describe(ColonyBlockKind kind, List<Line> lines) {

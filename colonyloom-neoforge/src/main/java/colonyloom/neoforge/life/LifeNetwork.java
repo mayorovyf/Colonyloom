@@ -87,6 +87,7 @@ public final class LifeNetwork {
         registrar.playToClient(LifePayloads.View.teen_pro_YT_TYPE, LifePayloads.View.teen_pro_YT_CODEC, LifeNetwork::toClient);
         registrar.playToServer(LifePayloads.ViewRequest.teen_pro_YT_TYPE, LifePayloads.ViewRequest.teen_pro_YT_CODEC, LifeNetwork::request);
         registrar.playToClient(LifePayloads.Card.teen_pro_YT_TYPE, LifePayloads.Card.teen_pro_YT_CODEC, LifeNetwork::toClient);
+        registrar.playToServer(LifePayloads.Timetable.TYPE,LifePayloads.Timetable.CODEC,LifeNetwork::timetable);
         registrar.playToServer(LifePayloads.CardRequest.teen_pro_YT_TYPE, LifePayloads.CardRequest.teen_pro_YT_CODEC, LifeNetwork::cardRequest);
         registrar.playToServer(LifePayloads.Action.teen_pro_YT_TYPE, LifePayloads.Action.teen_pro_YT_CODEC, LifeNetwork::action);
         registrar.playToClient(LifePayloads.Building.teen_pro_YT_TYPE, LifePayloads.Building.teen_pro_YT_CODEC, LifeNetwork::toClient);
@@ -112,7 +113,7 @@ public final class LifeNetwork {
             return;
         }
         boolean inventory = entity instanceof CitizenEntity && manager(player, colony);
-        LifePayloads.Card card = LifeCards.card(service, lifeId, entity == null ? -1 : entity.getId(), inventory);
+        LifePayloads.Card card = LifeCards.card(service, lifeId, entity == null ? -1 : entity.getId(), inventory,player.getUUID(),manager(player,colony));
         if (card != null) teen_pro_YT_SYNC.card(player, card);
     }
 
@@ -122,6 +123,22 @@ public final class LifeNetwork {
         if (last != null && now - last >= 0 && now - last < teen_pro_YT_REQUEST_COOLDOWN) return true;
         seen.put(player.getUUID(), now);
         return false;
+    }
+
+    private static void timetable(LifePayloads.Timetable request,IPayloadContext context) {
+        if (!(context.player() instanceof ServerPlayer player) || throttled(player,teen_pro_YT_actions)) return;
+        var service=LifeMod.service(player.server);
+        if (service==null || !service.active()) return;
+        var state=service.life().state(request.lifeId());
+        if (state==null || state.deceased() || !state.stage(service.life().settings().ticksPerYear()).mayWork()) return;
+        var colony=service.registry().colony(state.colonyId());
+        if (colony==null || !colony.available() || !manager(player,colony)) return;
+        if (state.timetable().equals(request.previous())) {
+            state.timetable(request.next());
+            service.life().changed(state.citizenId());
+            service.reschedule(state);
+        } else player.sendSystemMessage(Component.literal("Расписание уже изменили. Показана текущая версия."));
+        card(player,service,state.citizenId(),service.entity(state.citizenId()));
     }
 
     private static void cardRequest(LifePayloads.CardRequest request, IPayloadContext context) {

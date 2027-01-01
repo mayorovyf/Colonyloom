@@ -30,6 +30,7 @@ public final class ColonyBlocks {
     private static volatile Map<ColonyBlockKind, Supplier<? extends Block>> teen_pro_YT_blocks = Map.of();
 
     private ColonyBlocks() {}
+    public static Supplier<? extends Block> rig;
 
     public static void install(Supplier<BlockEntityType<ColonyBlockEntity>> type) {
         teen_pro_YT_type = Objects.requireNonNull(type);

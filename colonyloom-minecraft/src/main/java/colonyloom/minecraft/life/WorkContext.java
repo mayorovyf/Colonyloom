@@ -53,6 +53,7 @@ record WorkContext(ColonyJobs jobs, MinecraftLifeService service, ColonyJobs.Pos
 
     /** Called once per successful harvest, catch, husbandry action or workshop batch. */
     void produced() {
+        service.minds().success(worker,MindDirector.discipline(post.kind()),ColonyBuildings.aptitude(post.kind()));
         int branch=Science.branch(post.kind());
         if (branch<0) return;
         var science=Science.of(level());
@@ -111,7 +112,7 @@ record WorkContext(ColonyJobs jobs, MinecraftLifeService service, ColonyJobs.Pos
 
     void learn(Skill skill, int amount) { int bonus=research(1); worker.xp(skill, worker.xp(skill) + Math.max(0, amount) + (bonus>0 && amount>0 && random.nextInt(100)<12*bonus?1:0)); }
 
-    int pace(Skill skill, int base) { return Math.max(Math.max(1, base / 2), base - worker.level(skill) * base / 40); }
+    int pace(Skill skill, int base) { base=worker.experience().duration(MindDirector.discipline(post.kind()),base);return Math.max(Math.max(1, base / 2), base - worker.level(skill) * base / 40); }
 
     void collect(ItemStack stack) {
         if (stack.isEmpty()) return;

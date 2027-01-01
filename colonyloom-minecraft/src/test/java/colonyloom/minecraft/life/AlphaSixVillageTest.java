@@ -146,4 +146,63 @@ class AlphaSixVillageTest {
         for (int i=0;i<30;i++) assertEquals(100,copy.spendNotes());
         assertEquals(0,copy.spendNotes());
     }
+
+    @Test void oceanAndCliffsAreRejectedBeforeLoadingAnyChunks() {
+        assertEquals(VillageSurvey.WATER,VillageSurvey.relief(63,(x,z)->x>0?61:64));
+        assertEquals(VillageSurvey.STEEP,VillageSurvey.relief(63,(x,z)->x<0?92:72));
+        assertEquals(2,VillageSurvey.relief(63,(x,z)->x==0?72:74));
+        assertEquals(0,VillageSurvey.relief(-63,(x,z)->-60));
+    }
+
+    @Test void searchExpandsInReproducibleChunkAlignedRings() {
+        for (long seed:new long[]{42,-987654321,Long.MAX_VALUE,1001}) {
+            var spawn=new BlockPos(-647,132,88);
+            var positions=new HashSet<BlockPos>();
+            int previous=0;
+            for (int r:VillageSurvey.RADII) {
+                assertTrue(r>previous);
+                previous=r;
+                var ring=VillageSurvey.ring(spawn,seed,r);
+                assertEquals(ring,VillageSurvey.ring(spawn,seed,r));
+                for (var point:ring) {
+                    assertTrue(positions.add(point));
+                    assertEquals(0,(point.getX()|point.getZ())&15);
+                    double distance=Math.hypot(point.getX()-spawn.getX(),point.getZ()-spawn.getZ());
+                    assertEquals(r,distance,23);
+                }
+            }
+            assertTrue(positions.size()>=80 && positions.size()<=128);
+        }
+    }
+
+    @Test void constructionReachIsFromEyesToBlockCenterInThreeDimensions() {
+        var b=new BlockPos(-34,89,6);
+        var center=net.minecraft.world.phys.Vec3.atCenterOf(b);
+        assertTrue(ColonySites.withinReach(center.add(3,4,0),b));
+        assertTrue(ColonySites.withinReach(center.add(0,0,-5),b));
+        assertFalse(ColonySites.withinReach(center.add(0,5.0001,0),b));
+        assertFalse(ColonySites.withinReach(center.add(4,0,4),b));
+    }
+
+    @Test void bordersGrowSymmetricallyRejectPartialPlansAndRespectExistingTerritory() {
+        var area=new colonyloom.core.colony.Territory("minecraft:overworld",-48,-48,47,47);
+        var crossing=new ColonySites.Box(43,65,-10,50,68,0);
+        assertFalse(ColonyGrowth.contains(area,crossing));
+        area=ColonyGrowth.expanded(area,3);
+        assertTrue(ColonyGrowth.contains(area,crossing));
+        assertEquals(-51,area.minZ());
+        assertEquals(50,area.maxZ());
+        for (int i=0;i<20;i++) area=ColonyGrowth.expanded(area,3);
+        assertEquals(128,area.maxX()-area.minX()+1);
+        assertEquals(128,area.maxZ()-area.minZ()+1);
+    }
+
+    @Test void universitiesAndInstitutesTrainTheRightProfession() {
+        for (var k:List.of(ColonyBlockKind.UNIVERSITY,ColonyBlockKind.INSTITUTE))
+            assertSame(WorkRole.CLASSROOM,WorkRole.of(k));
+        assertEquals(ColonyBlockKind.BUILDER_HUT,WorkerNeeds.workplace(ColonyBlockKind.BUILDER_HUT.profession()));
+        assertEquals(colonyloom.core.life.content.Skill.CONSTRUCTION,ColonyBuildings.aptitude(ColonyBlockKind.BUILDER_HUT));
+        assertNull(WorkerNeeds.workplace(null));
+        assertFalse(WorkerNeeds.waiting("access").isBlank());
+    }
 }

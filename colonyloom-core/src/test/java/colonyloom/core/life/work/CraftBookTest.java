@@ -22,7 +22,7 @@ final class CraftBookTest {
             "minecraft:iron_shovel", "minecraft:iron_sword", "minecraft:iron_helmet", "minecraft:iron_chestplate", "minecraft:iron_leggings", "minecraft:iron_boots");
 
     @Test void everyWorkshopBelongsToABuildingAndMakesSomething() {
-        assertEquals(17, CraftBook.buildings().size());
+        assertEquals(19, CraftBook.buildings().size());
         for (String building : CraftBook.buildings()) {
             assertTrue(BuildDesigns.teen_pro_YT_IDS.contains(building), building + " is a colony building");
             Workshop workshop = CraftBook.workshop(building);

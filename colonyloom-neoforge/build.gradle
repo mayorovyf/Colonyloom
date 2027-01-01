@@ -16,6 +16,11 @@ configurations {
 }
 
 // Compile every native regression fixture during check without launching Minecraft.
+tasks.named('processGameTestResources') {
+    inputs.property('mod_version', project.mod_version)
+    filesMatching('META-INF/neoforge.mods.toml') { expand mod_version: project.mod_version }
+}
+
 tasks.named('check') { dependsOn tasks.named('gameTestClasses') }
 apply from: rootProject.file('gradle/verification.gradle')
 neoForge {
@@ -53,7 +58,21 @@ neoForge {
         server {
             server()
             programArgument '--nogui'
-            gameDirectory = project.file('runs/server')
+            if (providers.gradleProperty("villageSeed").isPresent()) {
+                def seed = Long.parseLong(providers.gradleProperty("villageSeed").get())
+                def root = project.layout.buildDirectory.dir("seed-smoke/" + seed + "-" + System.currentTimeMillis()).get().asFile
+                def accepted = project.file(providers.gradleProperty("colonyloomEulaFile").get())
+                if (!accepted.isFile() || !accepted.readLines().any { it.trim() == 'eula=true' })
+                    throw new GradleException('Seed smoke requires a previously accepted local EULA.')
+                if (!root.mkdirs()) throw new GradleException('Fresh test directory required')
+                java.nio.file.Files.copy(accepted.toPath(),new File(root,"eula.txt").toPath())
+                new File(root,"server.properties").text="server-ip=127.0.0.1\nserver-port=0\nserver-name=SeedSmoke\nlevel-seed=${seed}\nlevel-name=probe\nview-distance=4\nsimulation-distance=4\nallow-nether=false\nmax-players=1\nenable-query=false\nenable-rcon=false\n"
+                gameDirectory = root
+                systemProperty 'colonyloom.traceConstruction', 'true'
+                systemProperty 'colonyloom.seedSmoke', Long.toString(seed)
+                systemProperty 'colonyloom.seedExplore', providers.gradleProperty('villageExplore').getOrElse('false')
+                jvmArguments.addAll('-XX:ActiveProcessorCount=5')
+            } else gameDirectory = project.file('runs/server')
             jvmArguments.addAll('-Xms4G', '-Xmx4G')
             loadedMods = [mods.colonyloom, mods.colonyloom_tests]
         }

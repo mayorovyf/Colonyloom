@@ -57,12 +57,13 @@ final class PlannedBlockItem extends BlockItem {
     }
 
     private static void menu(ServerPlayer player,Preview plan) {
-        boolean blocked=overlaps(plan);
+        boolean outside=outside(plan);
+        boolean blocked=outside || overlaps(plan);
         var meta=new LifePayloads.Line("ui:plan",plan.kind().id()+","+ColonySites.turns(plan.facing())+",1,0"+borders(player,plan),-1);
         LifeNetwork.teen_pro_YT_SYNC.building(player,new LifePayloads.Building(plan.pos().asLong(),
                 "#block.colonyloom."+plan.kind().id(),"Разметка",List.of(meta),List.of(
                 new LifePayloads.Choice("plan:place","Установить",!blocked)),
-                blocked?"#wand.colonyloom.overlap":""));
+                outside?"Чертёж выходит за границы деревни":blocked?"#wand.colonyloom.overlap":""));
     }
 
     static void action(ServerPlayer player,BlockPos pos,String action) {
@@ -86,7 +87,7 @@ final class PlannedBlockItem extends BlockItem {
             menu(player,rotated);
         } else if ("plan:place".equals(action)) {
             previews.remove(player);
-            if (overlaps(plan) || !player.mayUseItemAt(pos,plan.hit().getDirection(),held)) {
+            if (outside(plan) || overlaps(plan) || !player.mayUseItemAt(pos,plan.hit().getDirection(),held)) {
                 player.displayClientMessage(Component.literal("Место недоступно"),true);
                 return;
             }
@@ -101,6 +102,14 @@ final class PlannedBlockItem extends BlockItem {
         }
     }
 
+    private static boolean outside(Preview plan) {
+        var life=LifeMod.service(plan.level().getServer());
+        if (life==null) return false;
+        var colony=colonyloom.minecraft.life.ColonyFounding.colonyAt(life.registry(),plan.level(),plan.pos());
+        if (colony==null) return plan.kind()!=ColonyBlockKind.TOWN_HALL;
+        return !colonyloom.minecraft.life.ColonyGrowth.contains(colony.territory(),
+                ColonySites.box(plan.origin(),ColonySites.turns(plan.facing()),plan.kind().plan(),0));
+    }
     private static boolean overlaps(Preview plan) {
         var box=ColonySites.box(plan.origin(),ColonySites.turns(plan.facing()),plan.kind().plan(),0);
         for (var other:ColonyBlocks.loaded(plan.level())) {
@@ -129,7 +138,8 @@ final class PlannedBlockItem extends BlockItem {
     private static String borders(ServerPlayer player, Preview plan) {
         var life=LifeMod.service(player.server);
         if (life!=null) {
-            var id=colonyloom.minecraft.life.ColonyFounding.colonyOf(life.registry(),plan.level(),plan.pos());
+            var at=colonyloom.minecraft.life.ColonyFounding.colonyAt(life.registry(),plan.level(),plan.pos());
+            var id=at==null?null:at.colonyId();
             if (id!=null) {
                 var colony=colonyloom.minecraft.life.ColonyFounding.find(life.registry(),id);
                 if (colony!=null) {

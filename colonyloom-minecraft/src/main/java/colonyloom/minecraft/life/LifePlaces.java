@@ -126,13 +126,28 @@ final class LifePlaces {
                 return;
             }
             if (state.is(BlockTags.SMALL_FLOWERS)) { add(Place.FLOWERS, level, pos, 4, teen_pro_YT_CAP); return; }
-            if (surface && state.getFluidState().is(FluidTags.WATER)) { add(Place.WATER, level, pos, 6, teen_pro_YT_CAP); return; }
+            if (surface && state.getFluidState().is(FluidTags.WATER)) {
+                // Pick a dry bank, never the block under the water.
+                if (level.isLoaded(pos.north()) && level.isLoaded(pos.south()) && level.isLoaded(pos.east()) && level.isLoaded(pos.west())
+                        && (level.getBlockState(pos.north()).getFluidState().isEmpty()
+                        || level.getBlockState(pos.south()).getFluidState().isEmpty()
+                        || level.getBlockState(pos.east()).getFluidState().isEmpty()
+                        || level.getBlockState(pos.west()).getFluidState().isEmpty())) stand(Place.WATER,level,pos.above());
+                return;
+            }
+            if (state.is(Blocks.CRAFTING_TABLE) || state.is(Blocks.STONECUTTER) || state.is(Blocks.SMITHING_TABLE)) {
+                stand(Place.WORKBENCH,level,pos);return;
+            }
+            if (state.is(BlockTags.CROPS) && Math.floorMod(pos.asLong(),5)==0) stand(Place.GARDEN,level,pos);
+            if (state.is(BlockTags.LOGS) && level.getBlockState(pos.below()).is(BlockTags.DIRT)) stand(Place.TREES,level,pos);
             if (state.is(BlockTags.CAMPFIRES) && CampfireBlock.isLitCampfire(state)) { stand(Place.FIRE, level, pos); return; }
             if (state.is(Blocks.BELL)) { stand(Place.BELL, level, pos); return; }
             if (state.getBlock() instanceof ColonyBlock block) {
                 Place place = switch (block.kind()) {
                     case INFIRMARY -> Place.INFIRMARY;
-                    case LIBRARY, SCHOOL, UNIVERSITY -> Place.BOOKS;
+                    case LIBRARY, SCHOOL, UNIVERSITY, INSTITUTE -> Place.BOOKS;
+                    case CARPENTER_HUT, BUILDER_HUT, BLACKSMITH -> Place.WORKBENCH;
+                    case FARMER, PLANTATION, FLORIST -> Place.GARDEN;
                     case TAVERN -> Place.MUSIC;
                     case MYSTICAL_SITE -> Place.BELL;
                     default -> null;

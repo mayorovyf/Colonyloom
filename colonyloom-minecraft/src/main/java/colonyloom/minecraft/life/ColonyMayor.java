@@ -111,6 +111,11 @@ public final class ColonyMayor {
         List<ColonyBlockEntity> huts = new ArrayList<>();
         for (ColonyBlockEntity hut : ColonyBlocks.loaded(level)) if (colonyId.equals(hut.colony()) && ColonySites.kind(hut.getBlockState()) != null) huts.add(hut);
         huts.sort(Comparator.comparingInt((ColonyBlockEntity hut) -> ColonySites.kind(hut.getBlockState()).ordinal()).thenComparingLong(hut -> hut.getBlockPos().asLong()));
+        var director=teen_pro_YT_service.minds();
+        boolean hungry=director.famine(colonyId);
+        boolean raids=director.threatened(level,colonyId);
+        var remote=director.remote(colonyId);
+        if (hungry) huts.sort(Comparator.comparingInt(h->ColonySites.kind(h.getBlockState())==ColonyBlockKind.FARMER?0:1));
         if (hire(colonyId, mayor, huts)) return;
         for (ColonyBlockEntity hut : huts) {
             if (hut.stage() != ColonyBlockEntity.teen_pro_YT_BUILDING) continue;
@@ -132,9 +137,17 @@ public final class ColonyMayor {
         for (ColonyBlockEntity hut : huts) have.merge(ColonySites.kind(hut.getBlockState()), 1, Integer::sum);
         Want want = null;
         int tried = 0;
-        for (Rule rule : teen_pro_YT_RULES) {
-            boolean wanted = population >= rule.population() || rule.kind() == ColonyBlockKind.INFIRMARY && sick && have.containsKey(ColonyBlockKind.BUILDER_HUT);
+        var rules=new ArrayList<>(teen_pro_YT_RULES);
+        rules.sort(Comparator.comparingInt(r->hungry && r.kind()==ColonyBlockKind.FARMER?0:
+                raids && (r.kind()==ColonyBlockKind.GUARD_TOWER || r.kind()==ColonyBlockKind.COMBAT_ACADEMY)?1:
+                remote!=null && r.kind()==ColonyBlockKind.WAREHOUSE?2:3));
+        for (Rule rule : rules) {
+            boolean wanted = hungry && rule.kind()==ColonyBlockKind.FARMER
+                    || raids && (rule.kind()==ColonyBlockKind.GUARD_TOWER || rule.kind()==ColonyBlockKind.COMBAT_ACADEMY)
+                    || population >= rule.population() || rule.kind() == ColonyBlockKind.INFIRMARY && sick && have.containsKey(ColonyBlockKind.BUILDER_HUT);
             int needed = !wanted ? 0 : rule.residentsEach() > 0 ? population / rule.residentsEach() + 1 : 1;
+            if (remote!=null && rule.kind()==ColonyBlockKind.WAREHOUSE) needed=2;
+            if (hungry && rule.kind()==ColonyBlockKind.FARMER && population>=8) needed=2;
             if (have.getOrDefault(rule.kind(), 0) >= needed) continue;
             if (tried++ >= teen_pro_YT_TRIED_KINDS && hall.provisions() == null) break;
             List<String> missing = new ArrayList<>();
@@ -143,7 +156,7 @@ public final class ColonyMayor {
                 if (want == null) want = new Want(rule.kind(), RichText.of("screen.colonyloom.mayor.missing", list(missing)));
                 continue;
             }
-            Spot spot = find(level, colony, hall.origin(), rule.kind());
+            Spot spot = find(level,colony,rule.kind()==ColonyBlockKind.WAREHOUSE && remote!=null ? remote:hall.origin(),rule.kind());
             if (spot == null) {
                 if (want == null) want = new Want(rule.kind(), RichText.key("screen.colonyloom.mayor.no_room"));
                 continue;
@@ -167,23 +180,47 @@ public final class ColonyMayor {
 
     private boolean hire(UUID colonyId, LifeState mayor, List<ColonyBlockEntity> huts) {
         List<CitizenRecord> citizens = teen_pro_YT_service.registry().citizens(colonyId);
-        Set<String> staffed = new HashSet<>();
-        CitizenRecord free = null;
-        for (CitizenRecord citizen : citizens) {
-            if (citizen.lifecycle() != CitizenRecord.Lifecycle.ALIVE) continue;
-            if (citizen.professionId() != null) staffed.add(citizen.professionId());
-            else if (free == null || citizen.citizenId().compareTo(free.citizenId()) < 0) free = citizen;
-        }
-        if (free == null) return false;
         for (ColonyBlockEntity hut : huts) {
-            String profession = ColonySites.kind(hut.getBlockState()).profession();
-            if (profession == null || staffed.contains(profession)) continue;
-            LifeCitizens.run(teen_pro_YT_server, teen_pro_YT_server.createCommandSourceStack(), "colonyloom citizen assign " + free.citizenId() + " " + profession);
+            var kind=ColonySites.kind(hut.getBlockState());
+            String profession=kind.profession();
+            if (profession==null || !hut.staff().isEmpty() || hut.stage()!=ColonyBlockEntity.teen_pro_YT_DONE
+                    && kind!=ColonyBlockKind.BUILDER_HUT) continue;
+            var skill=ColonyBuildings.aptitude(kind);
+            CitizenRecord free=null;
+            int best=-1;
+            for (var candidate:citizens) {
+                if (candidate.lifecycle()!=CitizenRecord.Lifecycle.ALIVE || candidate.professionId()!=null
+                        || candidate.assignedWorkId()!=null) continue;
+                var state=teen_pro_YT_service.life().byBody(candidate.citizenId());
+                if (state==null || state.child() || state.deceased() || state.citizenId().equals(mayor.citizenId())) continue;
+                if (state.level(skill)>best) {free=candidate;best=state.level(skill);}
+            }
+            if (free==null) {
+                if (kind==ColonyBlockKind.FARMER && teen_pro_YT_service.minds().famine(colonyId)
+                        && Campaign.npc(teen_pro_YT_service,teen_pro_YT_service.colony(colonyId))) {
+                    for (var citizen:citizens) {
+                        var status=teen_pro_YT_service.life().byBody(citizen.citizenId());
+                        if (status==null || status.child() || status.deceased() || status.citizenId().equals(mayor.citizenId())
+                                || citizen.assignedWorkId()!=null || citizen.workplaceId()!=null || citizen.professionId()==null
+                                || teen_pro_YT_service.job(status.citizenId())!=null
+                                || ColonyBlockKind.BUILDER_HUT.profession().equals(citizen.professionId())
+                                || profession.equals(citizen.professionId())) continue;
+                        if (!teen_pro_YT_service.retrainFarmer(colonyId,citizen.citizenId())) continue;
+                        for (var old:huts) if (old!=hut) old.assign(citizen.citizenId(),false);
+                        hut.assign(citizen.citizenId(),true);
+                        teen_pro_YT_service.jobs().changed();
+                        return true;
+                    }
+                }
+                return false;
+            }
+            if (!teen_pro_YT_service.fillVacancy(colonyId,free.citizenId(),profession)) continue;
             CitizenRecord after = teen_pro_YT_service.registry().findCitizen(free.citizenId()).orElse(null);
             if (after == null || !profession.equals(after.professionId())) {
-                staffed.add(profession);
                 continue;
             }
+            hut.assign(free.citizenId(),true);
+            teen_pro_YT_service.jobs().changed();
             LifeState hired = teen_pro_YT_service.life().byBody(free.citizenId());
             record(colonyId, RichText.of("colonyloom.journal.mayor_hired", RichText.literal(mayor.fullName()),
                     hired == null ? "?" : RichText.literal(hired.fullName()), LifeCards.profession(profession)), mayor.citizenId());

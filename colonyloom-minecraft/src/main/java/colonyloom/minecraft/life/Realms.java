@@ -91,6 +91,7 @@ final class Realms extends SavedData {
         long now=level.getGameTime();
         for (var a:map.values()) {
             ensureCapital(a,s);
+            s.minds().defenses(level,a,now);
             for (var unit:a.units()) {
                 var citizen=s.registry().findCitizen(unit.citizenId()).orElse(null);
                 if (citizen==null) continue;
@@ -124,7 +125,11 @@ final class Realms extends SavedData {
                 int discount=tech(seller,Science.TRADE,1);
                 int price=discount>0 && level.random.nextInt(10)<discount?3:4;
                 if (exchange(disjoint(left,right),disjoint(right,left),price)) {
-                    r.putLong("next",now+12000-1200*Math.max(tech(seller,Science.TRADE,0),tech(buyer,Science.TRADE,0))); change(r,5+Math.max(tech(seller,Science.TRADE,4),tech(buyer,Science.TRADE,4)));
+                    if (seller.hall().mayor()!=null) s.minds().trade(seller.hall().mayor());
+                    if (buyer.hall().mayor()!=null) s.minds().trade(buyer.hall().mayor());
+                    var broker=seller.hall().mayor()==null?null:s.life().state(seller.hall().mayor());
+                    int experience=broker==null?0:broker.experience().level(colonyloom.core.life.state.SkillTree.TRADE);
+                    r.putLong("next",now+12000-50L*experience-1200*Math.max(tech(seller,Science.TRADE,0),tech(buyer,Science.TRADE,0))); change(r,5+Math.max(tech(seller,Science.TRADE,4),tech(buyer,Science.TRADE,4)));
                 }
             }
         }

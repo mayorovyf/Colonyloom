@@ -26,6 +26,8 @@ final class WorkClassroom extends WorkRole {
     @Override void describe(ColonyBlockKind k,List<Line> lines) {
         String who=switch (k) {
             case SCHOOL -> "Детям поблизости — ремесло";
+            case UNIVERSITY -> "Рабочий навык до ур. 4 × уровень вуза + 4";
+            case INSTITUTE -> "Рабочий навык до ур. 4 × уровень института + 8";
             case LIBRARY -> "Жителям поблизости — преподавание";
             default -> "Взрослым поблизости — атлетика";
         };
@@ -41,6 +43,10 @@ final class WorkClassroom extends WorkRole {
             c.idle(RichText.literal("Нет прохода к месту занятий"));return;
         }
         var skill=subject(k);
+        boolean degree=k==ColonyBlockKind.UNIVERSITY || k==ColonyBlockKind.INSTITUTE;
+        int tier=c.building().tier();
+        int cap=limit(tier+(k==ColonyBlockKind.INSTITUTE?2:degree?1:0));
+        int lowest=Integer.MAX_VALUE;
         var life=c.service().life();
         LifeState best=null;
         for (var body:c.level().getEntities(c.body(),new AABB(dest).inflate(9,4,9),entity->
@@ -53,8 +59,14 @@ final class WorkClassroom extends WorkRole {
                 pupil=life.byBody(adult.citizenId());
             else continue;
             if (pupil==null || pupil==c.worker() || !c.worker().colonyId().equals(pupil.colonyId())
-                    || pupil.level(skill)>=limit(c.building().tier()) || !c.body().hasLineOfSight(body)) continue;
-            if (best==null || pupil.xp(skill)<best.xp(skill)) best=pupil;
+                    || !c.body().hasLineOfSight(body)) continue;
+            var target=degree?WorkerNeeds.specialty(c.service(),pupil):subject(k);
+            if (pupil.level(target)>=cap) continue;
+            if (best==null || pupil.xp(target)<lowest) {
+                best=pupil;
+                lowest=pupil.xp(target);
+                skill=target;
+            }
         }
         if (best==null) { c.idle(RichText.literal("Жду учеников"));c.pause(100);return; }
         if (k==ColonyBlockKind.COMBAT_ACADEMY) {
@@ -63,13 +75,13 @@ final class WorkClassroom extends WorkRole {
             wear(sword);
         } else {
             var item=k==ColonyBlockKind.ARCHERY?Items.ARROW:Items.PAPER;
-            if (ColonyStock.takeOne(c.own(),s->s.is(item)).isEmpty()) {
+            if (ColonyStock.takeOne(c.stock(),s->s.is(item)).isEmpty()) {
                 c.idle(RichText.literal(k==ColonyBlockKind.ARCHERY?"Нужны стрелы":"Нужна бумага"));return;
             }
         }
-        best.xp(skill,best.xp(skill)+1+c.worker().level(Skill.TEACHING)/5);
+        best.xp(skill,best.xp(skill)+(degree?tier+1:1)+c.worker().level(Skill.TEACHING)/5);
         life.changed(best.citizenId());
-        c.learn(Skill.TEACHING);c.busy(RichText.literal("Провожу занятие"));
+        c.learn(Skill.TEACHING);c.busy(RichText.literal("Обучаю "+best.fullName()+" до ур. "+cap));
         c.swing(dest);c.pause(c.pace(Skill.TEACHING,240));
     }
 }

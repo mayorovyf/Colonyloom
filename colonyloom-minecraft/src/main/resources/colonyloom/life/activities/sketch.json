@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "purpose": "leisure",
+  "place": "sky",
+  "gains": {
+    "recreation": 5
+  },
+  "ages": [
+    5,
+    999
+  ],
+  "animation": "nod",
+  "tags": [
+    "calm",
+    "nature"
+  ],
+  "durationTicks": [
+    420,
+    930
+  ],
+  "weight": 1.1,
+  "joy": "drawing",
+  "weather": "clear",
+  "radius": 8
+}

@@ -22,6 +22,20 @@ final class VillageQueue extends SavedData {
         return true;
     }
 
+    private final LinkedHashMap<Long,Long> fresh=new LinkedHashMap<>();
+    void generated(int x,int z,long time) {
+        fresh.putLast(net.minecraft.world.level.ChunkPos.asLong(x,z),time);
+        if (fresh.size()>4096) fresh.pollFirstEntry();
+    }
+    boolean untouched(ServerLevel level,BlockPos p) {
+        for (int x=(p.getX()-15)>>4;x<=(p.getX()+15)>>4;x++) for (int z=(p.getZ()-14)>>4;z<=(p.getZ()+14)>>4;z++) {
+            var time=fresh.get(net.minecraft.world.level.ChunkPos.asLong(x,z));
+            if (time==null || level.getGameTime()-time>600) return false;
+        }
+        for (var player:level.players())
+            if (Math.hypot(player.getX()-p.getX(),player.getZ()-p.getZ())<48) return false;
+        return true;
+    }
     static VillageQueue of(ServerLevel level) {
         return level.getDataStorage().computeIfAbsent(new SavedData.Factory<>(VillageQueue::new,
                 (tag,provider)->read(tag),null),"colonyloom_pending_villages");

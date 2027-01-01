@@ -310,6 +310,44 @@ public final class LifeState {
     public Activity activity() { return teen_pro_YT_activity; }
     public void activity(Activity value) { teen_pro_YT_activity = value; }
 
+    // Empty selects the automatic timetable. Letters are indexed by local hour, midnight first.
+    private final java.util.LinkedHashMap<UUID,Integer> playerTrust=new java.util.LinkedHashMap<>();
+    public Map<UUID,Integer> trust() {return Collections.unmodifiableMap(playerTrust);}
+    public int trust(UUID player) {return playerTrust.getOrDefault(player,0);}
+    public void rememberPlayer(UUID player,int amount) {
+        int value=Math.clamp(trust(player)+amount,-100,100);
+        playerTrust.remove(player);
+        if (value==0) return;
+        if (playerTrust.size()>=8) playerTrust.remove(playerTrust.keySet().iterator().next());
+        playerTrust.put(player,value);
+    }
+    private final java.util.LinkedHashMap<UUID,Integer> obligations=new java.util.LinkedHashMap<>();
+    public Map<UUID,Integer> obligations(){return Collections.unmodifiableMap(obligations);}
+    public void obligation(UUID partner,int delta) {
+        int value=Math.clamp(obligations.getOrDefault(partner,0)+delta,-1000,1000);
+        obligations.remove(partner);
+        if (value==0 || citizenId().equals(partner)) return;
+        if (obligations.size()>=16) obligations.remove(obligations.keySet().iterator().next());
+        obligations.put(partner,value);
+    }
+    private final ExperienceWeights experience=new ExperienceWeights();
+    public ExperienceWeights experience() {return experience;}
+    private String timetable="";
+    private String lastPastime="";
+    private long nextPractice;
+    public String timetable() { return timetable; }
+    public void timetable(String value) {
+        if (value==null || !value.isEmpty() && !value.matches("[SWL]{24}")) throw new IllegalArgumentException("Invalid timetable");
+        timetable=value;
+    }
+    public String lastPastime() {return lastPastime;}
+    public void lastPastime(String id) {
+        if (!id.isEmpty()) colonyloom.core.content.BlockDescriptor.validateIdentifier(id);
+        lastPastime=id;
+    }
+    public long nextPractice() {return nextPractice;}
+    public void nextPractice(long at) {nextPractice=Math.max(0,at);}
+
     public long idleTicks() { return teen_pro_YT_idleTicks; }
     public void idleTicks(long value) { teen_pro_YT_idleTicks = Math.max(0, value); }
     public UUID body() { return teen_pro_YT_body; }

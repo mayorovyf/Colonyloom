@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "purpose": "leisure",
+  "place": "here",
+  "schedule": [
+    "work",
+    "sleep",
+    "leisure"
+  ],
+  "ages": [
+    16,
+    999
+  ],
+  "animation": "look_around",
+  "tags": [
+    "errand"
+  ],
+  "durationTicks": [
+    160,
+    240
+  ]
+}

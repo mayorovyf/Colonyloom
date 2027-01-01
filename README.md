@@ -1,4 +1,4 @@
-[Colonyloom 0.6.0 Alpha 3 • Поселения, облик зданий и наука](docs/ru/chaos.md)
+[Colonyloom 0.6.0 Alpha 8 • NeoForge 21.1.269](docs/ru/chaos.md)
 
 [Colonyloom 0.4.0 Alpha 6 • Готовые деревни](docs/ru/settlement.md)
 
@@ -21,35 +21,30 @@
 
 Colonyloom is a Minecraft Java mod about building and managing a colony. Citizens work in the world, carry real items, process materials and construct buildings. The project aims to grow this into a colony with its own food and resource production, housing and progression.
 
-> **In development — experimental technical preview, not a survival-ready mod.**
-> The current build requires an operator to create citizens and a player to supply raw materials and food. The complete economy has not yet passed acceptance at 300 citizens. Use a separate test world, not a valued survival world.
+> **Experimental build.** Back up the world before upgrading.
 
-## What you can try now
+## What you can try
 
-- Found a colony and manage its territory and owner, manager and viewer permissions.
-- Create citizens with physical inventories; assign builders, couriers and carpenters.
-- Register warehouses and workshops using supported Minecraft containers.
-- Process oak logs into planks and planks into stairs, move materials and build the small `colonyloom:stair_strip` blueprint.
-- Supply citizens with bread through the colony's food system.
-- Inspect citizens, buildings, stock and work through `/colonyloom ui`.
-
-These features form a technical preview. Survival recruitment, autonomous forestry and farming, functional housing and a complete survival gameplay loop are **planned, not available**. Research, defense and other advanced systems are later goals; this is not feature parity with MineColonies.
+- Found a settlement, claim a generated village and assign citizens to jobs.
+- Organize supply chains and production across 19 workshops.
+- Build, train residents, set work schedules and send guards on patrol.
 
 ## Requirements
 
 | Component | Supported version |
 |---|---|
 | Minecraft Java Edition | 1.21.1 |
-| NeoForge | 21.1.259, required by the current build |
+| NeoForge | 21.1.269, required by the current build |
 | Java | 21, 64-bit |
-| Colonyloom | Current project version: 0.1.0, in development |
+| Colonyloom | 0.6.0 Alpha 8 |
+| Client ChaosLib | 26.1.1 for NeoForge 1.21.1 |
 
 Single-player uses Minecraft's integrated server; dedicated servers are also supported. Other Minecraft versions, Forge and Fabric are not supported by this build.
 
 ## Installation
 
-1. Create a separate Minecraft 1.21.1 instance with NeoForge 21.1.259 and Java 21.
-2. Put the production `colonyloom-0.1.0.jar` in that instance's `mods` directory. For multiplayer, install the same build on the server and each participating client.
+1. Create a separate Minecraft 1.21.1 instance with NeoForge 21.1.269 and Java 21.
+2. Put the production `Colonyloom-0.6.0-alpha8.jar` and `chaoslib-26.1.1-neoforge-mc1.21.1.jar` in the client’s `mods` directory. Remove the older Colonyloom JAR. For multiplayer, install the same build on the server and each participating client.
 3. Start Minecraft and create a test world. On a dedicated server, the server owner must accept Minecraft's EULA before starting it.
 4. Keep a full backup before changing the mod version or trying it in an existing world.
 

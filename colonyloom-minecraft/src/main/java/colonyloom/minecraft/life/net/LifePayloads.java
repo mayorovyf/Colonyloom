@@ -13,7 +13,7 @@ import net.minecraft.resources.ResourceLocation;
 
 public final class LifePayloads {
     public static final String teen_pro_YT_NAMESPACE = "teen_pro_yt";
-    public static final String teen_pro_YT_VERSION = "3";
+    public static final String teen_pro_YT_VERSION = "4";
     public static final int teen_pro_YT_TEXT = 2048;
     public static final int teen_pro_YT_ID = 128;
     public static final int teen_pro_YT_ROWS = 50;
@@ -194,6 +194,19 @@ public final class LifePayloads {
             if (tabs.size() > teen_pro_YT_CARD_TABS) throw new IllegalArgumentException("CARD_LIMIT");
         }
         public Type<Card> type() { return teen_pro_YT_TYPE; }
+    }
+
+    public record Timetable(UUID lifeId,String previous,String next) implements CustomPacketPayload {
+        public static final Type<Timetable> TYPE=LifePayloads.type("timetable");
+        public static final StreamCodec<RegistryFriendlyByteBuf,Timetable> CODEC=codec(192,
+                b->new Timetable(b.readUUID(),b.readUtf(24),b.readUtf(24)),
+                (b,v)->{b.writeUUID(v.lifeId());b.writeUtf(v.previous(),24);b.writeUtf(v.next(),24);});
+        public Timetable {
+            Objects.requireNonNull(lifeId);
+            if (!valid(previous) || !valid(next)) throw new IllegalArgumentException("Invalid day plan");
+        }
+        private static boolean valid(String text) {return text!=null && (text.isEmpty() || text.matches("[SWL]{24}"));}
+        public Type<Timetable> type(){return TYPE;}
     }
 
     public record CardRequest(UUID lifeId) implements CustomPacketPayload {

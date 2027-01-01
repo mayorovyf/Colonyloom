@@ -14,7 +14,7 @@ public record ActivityDefinition(String id, int version, Purpose purpose, Set<St
                                  Set<Block> schedule, Pose pose, Animation animation, Emote emote, int speech, String memory,
                                  MentalLevel mental, boolean allowSick) {
     public enum Purpose { LEISURE, IDLE, SLEEP, BED_REST, COLLAPSE, MENTAL, CARE, MEDICAL, CHILD, WORK }
-    public enum Place { HERE, WANDER, PARTNER, FRIEND, LOVER, PARENT, BABY, DOCTOR, FLOWERS, WATER, FIRE, BELL, BOOKS, MUSIC, BED, VIEW, TREES, SKY, AWAY, CROWD, INFIRMARY }
+    public enum Place { HERE, WANDER, PARTNER, FRIEND, LOVER, PARENT, BABY, DOCTOR, FLOWERS, WATER, FIRE, BELL, BOOKS, MUSIC, BED, VIEW, TREES, SKY, AWAY, CROWD, INFIRMARY, WORKBENCH, GARDEN, DROPS }
     public enum Weather { ANY, CLEAR, RAIN }
     public enum Block { SLEEP, WORK, LEISURE }
     public enum Pose { STAND, LIE }

@@ -12,6 +12,9 @@
     ],
     "stages": [
       "adult"
+    ],
+    "sexes": [
+      "male"
     ]
   }
 }

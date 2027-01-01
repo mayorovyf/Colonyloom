@@ -91,7 +91,7 @@ public final class ColonyFounding {
         return null;
     }
 
-    static ColonyRuntime colonyAt(ColonyRegistry registry, ServerLevel level, BlockPos pos) {
+    public static ColonyRuntime colonyAt(ColonyRegistry registry, ServerLevel level, BlockPos pos) {
         WorldPosition here = new WorldPosition(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ());
         for (ColonyRuntime colony : registry.colonies()) if (colony.territory().contains(here)) return colony;
         return null;

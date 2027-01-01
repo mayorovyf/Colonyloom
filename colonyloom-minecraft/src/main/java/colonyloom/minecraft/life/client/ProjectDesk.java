@@ -180,8 +180,8 @@ final class ProjectDesk {
             d.box(x,60,w,16,0xffcbb58e);
             d.label(plan?"По чертежу":"Материал",x+5,64,w-122,INK);
             d.center(plan?"Нужно":"На месте",plan?stockX:workX,64,plan?46:57,INK);
-            if (!plan) d.center("Запас",stockX,64,46,INK);
-            d.hint(x,60,w,16,plan?"Всего по чертежу":"На месте — установлено по чертежу. Железо списывается при завершении.\nЗапас — только общие сундуки и бочки. Караван и сумка строителя сюда не входят.");
+            if (!plan) d.center("Нужно",stockX,64,46,INK);
+            d.hint(x,60,w,16,plan?"Всего по чертежу":"На месте — проверенные блоки в мире. Железо списывается при завершении.\nНужно — сколько ещё принести с учётом запасов и сумок бригады.");
             d.scrollLimit(stock.size(),rows,x+w-5,77,bottom-78);
             for (int i=d.scroll;i<Math.min(stock.size(),d.scroll+rows);i++) {
                 var l=stock.get(i);
@@ -194,11 +194,12 @@ final class ProjectDesk {
                 if (bill==null) { d.label(text(l.value()),x+w-67,y+5,60,BROWN);continue; }
                 d.center(bill.placed()+" / "+bill.total(),workX,y+4,56,bill.percent()==100?GREEN:INK);
                 d.bar(workX+2,y+14,52,bill.percent(),0xffb7a484,GREEN);
-                d.center(bill.free()?"—":Integer.toString(bill.storage()),stockX,y+5,46,bill.shortage()>0?RED:BROWN);
+                d.center(bill.free()?"—":bill.unknown()>0?"?":Integer.toString(bill.shortage()),stockX,y+5,46,bill.shortage()>0?RED:BROWN);
                 boolean iron=extra(l)==net.minecraft.world.item.Items.IRON_INGOT;
                 d.hint(x,y,w-6,19,name+"\n"+(iron?"Списание в конце работ":"Установлено")+"   "+bill.placed()+" / "+bill.total()
-                        +(bill.free()?"\nБесплатная стройка":"\nВ сундуках и бочках   "+bill.storage()+"\nВ караване отдельно   "+bill.caravan()
-                        +"\nНе хватает в запасе   "+bill.shortage()+(bill.caravan()>0?"\nРатуша → Склад → Караван":"")));
+                        +(bill.free()?"\nБесплатная стройка":"\nВ сундуках и бочках   "+bill.storage()+"\nУ строителей   "+bill.carried()+"\nВ караване отдельно   "+bill.caravan()
+                        +(bill.unknown()>0?"\nНе проверено   "+bill.unknown():"")
+                        +"\nОсталось принести   "+bill.shortage()+(bill.caravan()>0?"\nРатуша → Склад → Караван":"")));
             }
         } else {
             var rows=new ArrayList<String>();
