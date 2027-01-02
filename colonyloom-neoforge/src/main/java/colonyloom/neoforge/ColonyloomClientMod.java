@@ -21,6 +21,8 @@ public final class ColonyloomClientMod {
         net.neoforged.neoforge.common.NeoForge.EVENT_BUS.addListener((ManagementClientPayloadEvent event) -> management.handle(event.payload()));
         modEventBus.addListener(this::onClientSetup);
         modEventBus.addListener(this::registerRenderers);
+        modEventBus.addListener((net.neoforged.neoforge.client.event.RegisterMenuScreensEvent event)->
+                event.register(CitizenRegistration.INVENTORY.get(),colonyloom.minecraft.client.entity.CitizenInventoryScreen::new));
     }
 
     private void onClientSetup(FMLClientSetupEvent event) {

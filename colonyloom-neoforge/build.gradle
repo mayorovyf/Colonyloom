@@ -46,7 +46,16 @@ neoForge {
         }
         client {
             client()
-            gameDirectory = project.file('runs/client')
+            if (providers.gradleProperty("observeVillage").isPresent()) {
+                def testRoot = project.layout.buildDirectory.dir("observe/" + providers.gradleProperty("observeVillage").get()).get().asFile
+                if (!new File(testRoot, "disposable").isFile()) throw new GradleException("Prepare a disposable observation world first.")
+                gameDirectory = testRoot
+                systemProperty 'colonyloom.observe', testRoot.absolutePath
+                systemProperty 'colonyloom.nightTest', providers.gradleProperty('nightTest').getOrElse('false')
+                systemProperty 'colonyloom.outfitTest', providers.gradleProperty('outfitTest').getOrElse('false')
+                programArguments.addAll('--width','1100','--height','760')
+                jvmArguments.addAll('-Xmx3G','-XX:ActiveProcessorCount=5')
+            } else gameDirectory = project.file('runs/client')
             loadedMods = [mods.colonyloom, mods.colonyloom_tests]
         }
         client2 {

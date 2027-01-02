@@ -116,6 +116,13 @@ class SettlementControlTest {
         assertTrue(bin.isEmpty());
     }
 
+    @Test void workstationsAndStorageAreNotWalkingSurfaces() {
+        for (var furniture:List.of(Blocks.CRAFTING_TABLE,Blocks.CHEST,Blocks.BARREL,Blocks.RED_BED,Blocks.BOOKSHELF))
+            assertTrue(colonyloom.minecraft.entity.ResidentNavigation.furniture(furniture.defaultBlockState()));
+        for (var floor:List.of(Blocks.DIRT_PATH,Blocks.OAK_STAIRS,Blocks.OAK_PLANKS,Blocks.GRASS_BLOCK))
+            assertFalse(colonyloom.minecraft.entity.ResidentNavigation.furniture(floor.defaultBlockState()));
+    }
+
     @Test void onlyOnePermanentAppointmentUntilReleased() {
         var h=hut();
         var a=UUID.randomUUID();

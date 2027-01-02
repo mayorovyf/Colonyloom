@@ -2,6 +2,12 @@
 
 [Russian](ru/changelog.md)
 
+## 0.6.0 Alpha 9
+
+Residents reserve actual bed heads for sleep, naps and bed rest. Missing or unreachable beds no longer cause a sleeping pose on the ground. A partner can choose another bed. Walking schedules vary, paths avoid furniture, and stalled trips can yield to other activities.
+
+The resident screen separates 36 storage slots, four armor slots and the offhand. Hearts and armor icons include half units. The server validates equipment moves and access. Updated walking and held item poses, plus the ChaosLib crowd rendering call.
+
 ## 0.6.0 Alpha 8
 
 The bill counts verified placements and shows crew cargo separately. Builders inspect the site before completion, collect upgrade iron, unload excess blocks and can resume work on another supported cell. Transfers verify the debit. A lumberjack can process a log already on hand while waiting for an axe. [Test results in Russian](ru/alpha8-tests.md).

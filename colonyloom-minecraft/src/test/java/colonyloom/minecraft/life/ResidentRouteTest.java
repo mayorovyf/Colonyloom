@@ -22,6 +22,25 @@ class ResidentRouteTest {
         assertTrue(route.trySide());
     }
 
+    @Test void repeatedShortPathsAndOscillationCannotResetRealProgress() {
+        route.check(goal,Vec3.ZERO,0,false);
+        for (int step=1;step<=34;step++)
+            route.check(goal,new Vec3(0,0,(step&1)==0?1:0),5L*step,false);
+        assertTrue(route.stalled());
+        assertTrue(route.check(goal.east(),Vec3.ZERO,171,false));
+        assertFalse(route.stalled());
+        route.reset();
+        assertFalse(route.stalled());
+    }
+
+    @Test void cornerWithOngoingForwardProgressIsNotALoop() {
+        var end=new BlockPos(45,0,0);
+        for (int t=0;t<310;t++) {
+            route.check(end,new Vec3(t*.1,0,Math.sin(t*.015)*3),t,true);
+            assertFalse(route.stalled());
+        }
+    }
+
     @Test void newGoalOverridesFailureCooldown() {
         route.check(goal,Vec3.ZERO,0,false);
         route.reject(1);

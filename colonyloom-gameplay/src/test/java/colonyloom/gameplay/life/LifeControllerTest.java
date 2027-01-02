@@ -106,6 +106,9 @@ final class LifeControllerTest {
     @Test void residentsSleepAtNightAndTalkInTheEvening() {
         var world = new World(3);
         for (int i = 0; i < 6; i++) world.citizen(20 + i, null);
+        world.teen_pro_YT_kit.teen_pro_YT_port.teen_pro_YT_places.put(
+                colonyloom.core.life.content.ActivityDefinition.Place.BED,
+                java.util.stream.IntStream.range(0,6).mapToObj(i->LifeTestKit.pos(5+i,7)).toList());
         world.run(60, at(23));
         assertEquals(6, world.teen_pro_YT_kit.teen_pro_YT_life.size(), "everyone got a life");
         world.run(400, at(23));

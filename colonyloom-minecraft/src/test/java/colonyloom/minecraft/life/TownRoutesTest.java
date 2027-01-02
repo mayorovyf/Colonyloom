@@ -27,6 +27,15 @@ class TownRoutesTest {
         assertTrue(pending.isEmpty());
     }
 
+    @Test void civilianLegsAreLocalAndPreserveShortTargets() {
+        var start=new BlockPos(-50,72,-10);
+        var far=new BlockPos(70,90,150);
+        assertEquals(new BlockPos(-38,72,6),TownRoutes.leg(start,far,20));
+        assertEquals(start,TownRoutes.leg(start,start,20));
+        assertEquals(start.north(6),TownRoutes.leg(start,start.north(6),20));
+        for (int id=0;id<100;id++) assertTrue(Math.abs(LifeMotion.pace(id,1)-1)<.05);
+    }
+
     @Test void sectorsCoverAllSidesAndWrapAtNegativeCoordinates() {
         for (int width : new int[]{16,96,128}) {
             var zone=new Territory("minecraft:overworld",-118,23,-119+width,22+width);

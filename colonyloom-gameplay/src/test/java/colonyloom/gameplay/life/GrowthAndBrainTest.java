@@ -116,6 +116,23 @@ final class GrowthAndBrainTest {
         assertTrue(Brain.needsRest(adult.life()), "serious illness means bed rest");
     }
 
+    @Test void blockedOutingsCannotCancelANewerActivityAndUnreachableBedsAreRetriedElsewhere() {
+        var kit=new LifeTestKit(42);
+        var brain=new Brain(kit.teen_pro_YT_life,kit.teen_pro_YT_port,kit.teen_pro_YT_random);
+        var state=kit.add(13,Sex.FEMALE,23,3,3).life();
+        var pos=LifeTestKit.pos(8,8);
+        var old=new colonyloom.core.life.state.Records.Activity("colonyloom:idle",pos,null,100,0,false);
+        var sleep=new colonyloom.core.life.state.Records.Activity("colonyloom:sleep",pos,null,100,0,false);
+        state.activity(sleep);
+        assertFalse(brain.unreachable(state,old));
+        assertSame(sleep,state.activity());
+        assertTrue(brain.unreachable(state,sleep));
+        assertNull(state.activity());
+        state.activity(old);
+        assertTrue(brain.unreachable(state,old));
+        assertNull(state.activity());
+    }
+
     @Test void freeResidentsChooseRestLeisureAndIdleActivities() {
         var kit = new LifeTestKit(5);
         var brain = new Brain(kit.teen_pro_YT_life, kit.teen_pro_YT_port, kit.teen_pro_YT_random);
@@ -123,10 +140,15 @@ final class GrowthAndBrainTest {
         List<Resident> colony = List.of(adam, friend);
         kit.teen_pro_YT_port.teen_pro_YT_dayTime = at(23);
         brain.update(adam, 100, colony);
+        assertNull(adam.life().activity(), "no bed means no sleep on the ground");
+        var bed=LifeTestKit.pos(7,6);
+        kit.teen_pro_YT_port.teen_pro_YT_places.put(colonyloom.core.life.content.ActivityDefinition.Place.BED,List.of(bed));
+        brain.update(adam,100,colony);
         var sleep = adam.life().activity();
         assertNotNull(sleep);
-        assertEquals("colonyloom:sleep", sleep.activityId(), "no bed: they lie down where they are");
-        assertEquals(LifeTestKit.pos(5, 5), sleep.target());
+        assertEquals("colonyloom:sleep", sleep.activityId(), "new bed becomes usable next decision");
+        assertEquals(bed, sleep.target());
+        assertNull(brain.resolve(friend,teen_pro_YT_CONTENT.activity("colonyloom:sleep"),colony),"reserved bed");
         kit.teen_pro_YT_port.teen_pro_YT_dayTime = at(8);
         adam.life().rest(950_000);
         sleep.arrive();

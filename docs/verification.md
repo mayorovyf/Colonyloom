@@ -2,6 +2,10 @@
 
 [Russian](ru/verification.md)
 
+## Alpha 9
+
+Use a **disposable copy** of a generated seed 1 village near X 240 Z 176. Stage the save under `colonyloom-neoforge/build/observe/<tag>/saves/walk` and create an empty `disposable` marker in the tag directory. Run `:colonyloom-neoforge:runClient -PobserveVillage=<tag>` with a fresh copy for each run. Add `-PnightTest=true` for sleep or `-PoutfitTest=true` for menu clicks. The client changes the test world and stops automatically. Verify distinct BED_OK positions, realSleep > 0, invalidSleep = 0 and GEAR_TEST PASS. Check the screenshots. Run the server route scenario with `-PvillageSeed=1 -PvillageExplore=routes` and a local accepted EULA.
+
 ## Construction in Alpha 8
 
 Use seed 1 and a new disposable server world for each `-PvillageExplore` mode. Check the explicit `VILLAGE_RESULT` line in addition to the Gradle result. The modes are `ledger` for repeated damage, `partial` for a missing supply, `packed` for full inventories, `house` for exact-cost placement, `upgrade` for masonry and iron delivery, `crew` for two workers and sleep, and `supply` for a lumberjack handoff.

@@ -1,4 +1,13 @@
 {
+  "screen.colonyloom.gear.equipment": "Снаряжение",
+  "screen.colonyloom.gear.helmet": "Шлем",
+  "screen.colonyloom.gear.chest": "Нагрудник",
+  "screen.colonyloom.gear.legs": "Поножи",
+  "screen.colonyloom.gear.boots": "Ботинки",
+  "screen.colonyloom.gear.offhand": "Вторая рука",
+  "screen.colonyloom.gear.health": "Здоровье",
+  "screen.colonyloom.gear.armor": "Броня",
+  "screen.colonyloom.gear.empty": "Свободна",
   "entity.colonyloom.citizen": "Житель колонии",
   "screen.colonyloom.management.title": "Управление колонией",
   "screen.colonyloom.management.tab.summary": "Обзор",

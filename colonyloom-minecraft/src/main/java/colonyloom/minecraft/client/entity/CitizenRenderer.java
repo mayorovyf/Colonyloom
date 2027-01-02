@@ -19,6 +19,11 @@ public final class CitizenRenderer extends HumanoidMobRenderer<CitizenEntity, Hu
                 new HumanoidModel<>(context.bakeLayer(ModelLayers.PLAYER_OUTER_ARMOR)),context.getModelManager()));
     }
 
+    @Override protected boolean shouldShowName(CitizenEntity citizen) {
+        return !(net.minecraft.client.Minecraft.getInstance().screen instanceof CitizenInventoryScreen)
+                && super.shouldShowName(citizen);
+    }
+
     @Override
     public ResourceLocation getTextureLocation(CitizenEntity entity) {
         return TEXTURE;

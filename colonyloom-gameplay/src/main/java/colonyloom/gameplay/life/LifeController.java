@@ -310,6 +310,11 @@ public final class LifeController {
         }
     }
 
+    public boolean unreachable(UUID lifeId,Activity expected) {
+        var state=teen_pro_YT_life.state(lifeId);
+        return state!=null && teen_pro_YT_brain.unreachable(state,expected);
+    }
+
     public void interrupt(UUID lifeId) {
         LifeState state = teen_pro_YT_life.state(lifeId);
         if (state != null && state.activity() != null) teen_pro_YT_brain.cancel(state);

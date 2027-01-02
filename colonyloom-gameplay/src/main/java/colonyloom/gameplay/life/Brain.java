@@ -66,6 +66,20 @@ public final class Brain {
         return tried!=null && state.clock()<tried.until() && tried.pos().equals(pos);
     }
 
+    boolean unreachable(LifeState state,Activity expected) {
+        if (expected==null || state.activity()!=expected || expected.performing()) return false;
+        var definition=content().activity(expected.activityId());
+        if (definition==null || definition.tags().contains("errand")) return false;
+        switch (definition.purpose()) {
+            case IDLE, LEISURE, CHILD, MEDICAL, SLEEP, BED_REST -> {
+                avoid.put(state,new Avoid(expected.target(),state.clock()+600));
+                cancel(state);
+                return true;
+            }
+            default -> {return false;}
+        }
+    }
+
     private boolean workable(LifeState state) {
         var job=teen_pro_YT_port.job(state.citizenId());
         return job!=null && !avoided(state,job.target());
@@ -167,16 +181,29 @@ public final class Brain {
             if (block == Block.WORK && state.stage(ticksPerYear()).mayWork()) {
                 if (!HealthEngine.urgentCare(state) && state.hygiene()>=75_000 && work(resident)) return;
                 state.idleTicks(state.idleTicks() + elapsed);
-                if (state.idleTicks()>=40 && promenade(resident)) return;
-                if (state.idleTicks() < teen_pro_YT_IDLE_BEFORE_ACTIVITY) return;
-                idle = true;
+                if (state.idleTicks()<freeTimeDelay(state.citizenId())) return;
+                idle=true;
             }
-            if (block==Block.LEISURE && !workable(state) && state.social()>250_000 && promenade(resident)) return;
+            if ((idle || block==Block.LEISURE && !workable(state)) && !voluntary && state.social()>250_000
+                    && prefersOuting(state) && promenade(resident)) return;
             var choice=decide(resident,block,dayTime,teen_pro_YT_port.raining(here),colony,idle,intent==colonyloom.gameplay.life.ai.Action.MEET);
             if (choice!=null) startAt(resident,choice.definition(),choice.target(),idle);
             return;
         }
         if (next != null) start(resident, next, colony, idle);
+    }
+
+    static int freeTimeDelay(java.util.UUID id) {
+        return 110+Math.floorMod(id.hashCode(),71);
+    }
+
+    private boolean prefersOuting(LifeState state) {
+        double chance=switch (DailyLife.favorite(state)) {
+            case SPORT,NATURE -> .54;
+            case COMPANY,MUSIC,ART -> .24;
+            default -> .16;
+        };
+        return teen_pro_YT_random.nextDouble()<chance;
     }
 
     private boolean promenade(Resident person) {
@@ -278,7 +305,7 @@ public final class Brain {
             if (activity.place()==Place.DROPS && (!idle || resident.body().professionId()!=null)) continue;
             if (contagious && (activity.place()==Place.CROWD || activity.place()==Place.FRIEND)) continue;
             Target target=resolve(resident,activity,colony);
-            if (target==null) continue;
+            if (target==null || avoided(state,target.position())) continue;
             double weight = utility(state, activity) * illness(activity, sick, contagious) * DailyLife.interest(state,activity);
             if (seekingCompany && !contagious && target.partner()!=null && activity.social()>0) weight*=8;
             if (raining && (activity.place()==Place.WANDER || activity.place()==Place.SKY
@@ -344,7 +371,7 @@ public final class Brain {
     Target resolve(Resident resident, ActivityDefinition activity, List<Resident> colony) {
         Target target = place(resident, activity, colony);
         Purpose purpose = activity.purpose();
-        if (target == null && (purpose == Purpose.SLEEP || purpose == Purpose.BED_REST || purpose == Purpose.COLLAPSE || purpose == Purpose.MENTAL)) {
+        if (target == null && (purpose == Purpose.COLLAPSE || purpose == Purpose.MENTAL)) {
             Territory territory = teen_pro_YT_port.territory(resident.life().colonyId());
             WorldPosition here = resident.body().position();
             if (territory != null && territory.dimension().equals(here.dimension())) target = new Target(clamp(territory, here), null);
@@ -405,11 +432,12 @@ public final class Brain {
                     if (shared != null) yield shared;
                 }
                 WorldPosition best = null;
-                double bestDistance = teen_pro_YT_PLACE_RANGE;
+                double bestDistance = place==Place.BED ? Double.MAX_VALUE : teen_pro_YT_PLACE_RANGE;
                 var reserved=new java.util.HashSet<WorldPosition>();
                 if (place==Place.BED) for (var other:colony) {
                     var current=other.life().activity();
-                    if (other.present() && current!=null && !other.life().citizenId().equals(state.citizenId()))
+                    if (other.present() && current!=null && other.life()!=state
+                            && content().activity(current.activityId())!=null && content().activity(current.activityId()).place()==Place.BED)
                         reserved.add(current.target());
                 }
                 for (WorldPosition candidate : teen_pro_YT_port.places(state.colonyId(), place)) {
@@ -437,8 +465,6 @@ public final class Brain {
                 double distance = LifeRules.distance(spot, bed);
                 if (distance > 0 && distance <= bestDistance && territory.contains(bed)) { best = bed; bestDistance = distance; }
             }
-            if (best==null) best=teen_pro_YT_port.outing(state.citizenId(),
-                    clamp(territory,new WorldPosition(spot.dimension(),spot.x()+1,spot.y(),spot.z())));
             if (best==null || avoided(state,best) || !territory.contains(best)) return null;
             for (var r:colony) if (r.life()!=state && r.present() && r.life().activity()!=null
                     && best.equals(r.life().activity().target())) return null;
@@ -467,6 +493,9 @@ public final class Brain {
         for (Resident other : colony) {
             LifeState state = other.life();
             if (other == patient || state == patient.life() || !other.present() || !state.stage(ticksPerYear()).mayWork()) continue;
+            if (avoided(patient.life(),other.body().position()) || state.activity()!=null
+                    && ("colonyloom:see_doctor".equals(state.activity().activityId()) || LifeIds.teen_pro_YT_TEND_PATIENT.equals(state.activity().activityId())
+                    && !patient.life().citizenId().equals(state.activity().partner()))) continue;
             if (idleOnly && (other.body().busy() || !interruptible(state) || state.mental() != null || needsRest(state) || HealthEngine.needsCare(state))) continue;
             int level = state.level(colonyloom.core.life.content.Skill.MEDICINE) + (LifeIds.teen_pro_YT_DOCTOR.equals(other.body().professionId()) ? 10 : 0);
             double distance = LifeRules.distance(patient.body().position(), other.body().position());

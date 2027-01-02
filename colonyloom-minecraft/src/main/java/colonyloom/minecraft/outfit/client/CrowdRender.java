@@ -35,7 +35,7 @@ final class CrowdRender {
                     || !ChaosGpuRenderRuntime.isInstancedWorldDrawSupported()) return false;
             // Each rigid part already has its animation in the stack. Use the rest-pose overload.
             boolean queued = ChaosGpuGeoRenderer.render(stack, null, null, RenderType.entityCutoutNoCull(texture),
-                    texture, null, mesh, light, null, null, null, 1F);
+                    texture, null, mesh, light, null, null, null, 1F, mesh);
             if (queued) {
                 if (++accepted == 1) LogUtils.getLogger().info("Colonyloom: ChaosLib accepted first GPU part");
             } else declined++;

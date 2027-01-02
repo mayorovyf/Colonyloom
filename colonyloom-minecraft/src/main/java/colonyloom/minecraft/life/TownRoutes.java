@@ -16,7 +16,7 @@ final class TownRoutes {
     private static final class Trip {
         int turn,sector=-1;
         long next,until,lookAround;
-        BlockPos watch, last;
+        BlockPos watch, last, start;
         long lastMove;
     }
     private final Map<LifeState,Trip> visits=new WeakHashMap<>();
@@ -38,6 +38,8 @@ final class TownRoutes {
 
     private static BlockPos landing(Mob mob,LifeState state,Territory area,BlockPos near) {
         if (!(mob.level() instanceof ServerLevel level)) return null;
+        BlockPos best=null;
+        double score=Double.MAX_VALUE;
         for (int attempt=0;attempt<8;attempt++) {
             int dx=attempt==0?0:mob.getRandom().nextInt(9)-4;
             int dz=attempt==0?0:mob.getRandom().nextInt(9)-4;
@@ -51,10 +53,23 @@ final class TownRoutes {
             if (floor.is(net.minecraft.tags.BlockTags.LOGS) || floor.is(net.minecraft.tags.BlockTags.STAIRS)
                     || floor.is(net.minecraft.tags.BlockTags.LEAVES) || !ResidentRoute.safe(mob,p)) continue;
             if (DangerMap.risk(level,state.colonyId(),p,!level.isDay(),mob.getArmorValue()>0)>.28) continue;
-            return p;
+            var road=floor.is(net.minecraft.world.level.block.Blocks.DIRT_PATH)
+                    || floor.is(net.minecraft.world.level.block.Blocks.COARSE_DIRT)
+                    || floor.is(net.minecraft.world.level.block.Blocks.GRAVEL);
+            double cost=dx*dx+dz*dz+Math.abs(mob.getY()-height)*6-(road?18:0);
+            if (cost<score) {score=cost;best=p;}
+            if (score<=-15) break;
         }
-        return null;
+        return best;
     }
+
+    static BlockPos leg(BlockPos origin,BlockPos destination,int range) {
+        double dx=destination.getX()-origin.getX(),dz=destination.getZ()-origin.getZ();
+        double distance=Math.hypot(dx,dz);
+        if (distance<=range) return destination;
+        return origin.offset((int)Math.round(dx*range/distance),0,(int)Math.round(dz*range/distance));
+    }
+
     WorldPosition outing(LifeState s,Mob actor,boolean initial) {
         var area=service.territory(s.colonyId());
         var trip=visits.computeIfAbsent(s,key->new Trip());
@@ -89,7 +104,10 @@ final class TownRoutes {
             desired=BlockPos.containing((area.minX()+area.maxX())*.5*(1-weight)+edge.getX()*weight,
                     actor.getY(),(area.minZ()+area.maxZ())*.5*(1-weight)+edge.getZ()*weight);
         }
-        BlockPos p=landing(actor,s,area,desired);
+        if (!initial && n%4==3 && trip.start!=null) desired=trip.start;
+        if (initial || trip.start==null) trip.start=actor.blockPosition().immutable();
+        int range=(initial?14:10)+Math.floorMod(seed+7*n,8);
+        BlockPos p=landing(actor,s,area,leg(actor.blockPosition(),desired,range));
         if (p==null || p.distSqr(actor.blockPosition())<36) return null;
         if (initial) trip.next=now+1100+Math.floorMod(seed+n*97,900);
         return new WorldPosition(area.dimension(),p.getX(),p.getY(),p.getZ());

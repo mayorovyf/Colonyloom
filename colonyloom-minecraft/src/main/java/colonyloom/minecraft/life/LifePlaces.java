@@ -37,7 +37,7 @@ final class LifePlaces {
     static final int teen_pro_YT_COLUMNS_PER_UNIT = 32;
     static final int teen_pro_YT_DEPTH = 12;
     static final int teen_pro_YT_CAP = 64;
-    static final int teen_pro_YT_BED_CAP = 160;
+    static final int teen_pro_YT_BED_CAP = 1200;
     static final int teen_pro_YT_VIEW_CANDIDATES = 32;
     static final int teen_pro_YT_VIEW_RISE = 6;
 
@@ -46,6 +46,8 @@ final class LifePlaces {
     private final Map<UUID, Map<Place, List<WorldPosition>>> teen_pro_YT_known = new HashMap<>();
     private final Map<UUID, Sweep> teen_pro_YT_sweeps = new HashMap<>();
     private int teen_pro_YT_colonyCursor;
+    private final Map<UUID,List<WorldPosition>> availableBeds=new HashMap<>();
+    private int bedFrame=Integer.MIN_VALUE;
 
     LifePlaces(MinecraftServer server, ColonyRegistry registry) {
         teen_pro_YT_server = Objects.requireNonNull(server);
@@ -54,7 +56,30 @@ final class LifePlaces {
 
     List<WorldPosition> places(UUID colonyId, Place place) {
         Map<Place, List<WorldPosition>> known = teen_pro_YT_known.get(colonyId);
-        return known == null ? List.of() : known.getOrDefault(place, List.of());
+        if (known==null) return List.of();
+        var list=known.getOrDefault(place,List.of());
+        if (place!=Place.BED || list.isEmpty()) return list;
+        var level=teen_pro_YT_server.getLevel(ResourceKey.create(Registries.DIMENSION,ResourceLocation.parse(list.getFirst().dimension())));
+        if (level==null) return List.of();
+        if (bedFrame!=teen_pro_YT_server.getTickCount()) {
+            bedFrame=teen_pro_YT_server.getTickCount();
+            availableBeds.clear();
+        }
+        return availableBeds.computeIfAbsent(colonyId,id->list.stream()
+                .filter(p->bedReady(level,new BlockPos(p.x(),p.y(),p.z()),false)).toList());
+    }
+
+    static boolean bedReady(ServerLevel level,BlockPos head,boolean occupied) {
+        if (!level.isLoaded(head)) return false;
+        var state=level.getBlockState(head);
+        if (!(state.getBlock() instanceof BedBlock) || state.getValue(BedBlock.PART)!=BedPart.HEAD
+                || state.getValue(BedBlock.OCCUPIED)!=occupied) return false;
+        var facing=state.getValue(BedBlock.FACING);
+        var foot=head.relative(facing.getOpposite());
+        if (!level.isLoaded(foot)) return false;
+        var other=level.getBlockState(foot);
+        return SiteLedger.completeBed(other,state,facing) && other.getValue(BedBlock.OCCUPIED)==occupied
+                && Sweep.free(level,head.above()) && Sweep.free(level,foot.above());
     }
 
     int count(UUID colonyId) {
@@ -121,7 +146,7 @@ final class LifePlaces {
         }
 
         private void classify(ServerLevel level, BlockState state, BlockPos pos, boolean surface) {
-            if (state.is(BlockTags.BEDS)) {
+            if (state.getBlock() instanceof BedBlock) {
                 if (state.getValue(BedBlock.PART) == BedPart.HEAD) add(Place.BED, level, pos, 0, teen_pro_YT_BED_CAP);
                 return;
             }
@@ -183,7 +208,7 @@ final class LifePlaces {
         private void add(Place place, ServerLevel level, BlockPos pos, int spread, int cap) {
             List<WorldPosition> list = teen_pro_YT_found.computeIfAbsent(place, ignored -> new ArrayList<>());
             if (list.size() >= cap) return;
-            for (WorldPosition known : list) if (Math.abs(known.x() - pos.getX()) <= spread && Math.abs(known.z() - pos.getZ()) <= spread && Math.abs(known.y() - pos.getY()) <= 3 && spread > 0) return;
+            if (spread>0) for (WorldPosition known : list) if (Math.abs(known.x() - pos.getX()) <= spread && Math.abs(known.z() - pos.getZ()) <= spread && Math.abs(known.y() - pos.getY()) <= 3) return;
             list.add(new WorldPosition(level.dimension().location().toString(), pos.getX(), pos.getY(), pos.getZ()));
         }
 

@@ -1,4 +1,13 @@
 {
+  "screen.colonyloom.gear.equipment": "Equipment",
+  "screen.colonyloom.gear.helmet": "Helmet",
+  "screen.colonyloom.gear.chest": "Chestplate",
+  "screen.colonyloom.gear.legs": "Leggings",
+  "screen.colonyloom.gear.boots": "Boots",
+  "screen.colonyloom.gear.offhand": "Offhand",
+  "screen.colonyloom.gear.health": "Health",
+  "screen.colonyloom.gear.armor": "Armor",
+  "screen.colonyloom.gear.empty": "Empty",
   "entity.colonyloom.citizen": "Citizen",
   "screen.colonyloom.management.title": "Colony management",
   "screen.colonyloom.management.tab.summary": "Summary",

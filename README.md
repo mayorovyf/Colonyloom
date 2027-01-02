@@ -1,4 +1,4 @@
-[Colonyloom 0.6.0 Alpha 8 • NeoForge 21.1.269](docs/ru/chaos.md)
+[Colonyloom 0.6.0 Alpha 9 • NeoForge 21.1.269](docs/ru/chaos.md)
 
 [Colonyloom 0.4.0 Alpha 6 • Готовые деревни](docs/ru/settlement.md)
 
@@ -36,7 +36,7 @@ Colonyloom is a Minecraft Java mod about building and managing a colony. Citizen
 | Minecraft Java Edition | 1.21.1 |
 | NeoForge | 21.1.269, required by the current build |
 | Java | 21, 64-bit |
-| Colonyloom | 0.6.0 Alpha 8 |
+| Colonyloom | 0.6.0 Alpha 9 |
 | Client ChaosLib | 26.1.1 for NeoForge 1.21.1 |
 
 Single-player uses Minecraft's integrated server; dedicated servers are also supported. Other Minecraft versions, Forge and Fabric are not supported by this build.
@@ -44,7 +44,7 @@ Single-player uses Minecraft's integrated server; dedicated servers are also sup
 ## Installation
 
 1. Create a separate Minecraft 1.21.1 instance with NeoForge 21.1.269 and Java 21.
-2. Put the production `Colonyloom-0.6.0-alpha8.jar` and `chaoslib-26.1.1-neoforge-mc1.21.1.jar` in the client’s `mods` directory. Remove the older Colonyloom JAR. For multiplayer, install the same build on the server and each participating client.
+2. Put the production `Colonyloom-0.6.0-alpha9.jar` and `chaoslib-26.1.1-neoforge-mc1.21.1.jar` in the client’s `mods` directory. Remove the older Colonyloom JAR. For multiplayer, install the same build on the server and each participating client.
 3. Start Minecraft and create a test world. On a dedicated server, the server owner must accept Minecraft's EULA before starting it.
 4. Keep a full backup before changing the mod version or trying it in an existing world.
 

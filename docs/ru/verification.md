@@ -2,6 +2,10 @@
 
 [English](../verification.md)
 
+## Alpha 9
+
+Для каждого запуска подготовьте отдельную временную копию тестового мира с деревней на сиде 1 около X 240 Z 176. Поместите её в `colonyloom-neoforge/build/observe/<tag>/saves/walk` и создайте пустой файл `disposable` в папке метки. Запустите `:colonyloom-neoforge:runClient -PobserveVillage=<tag>`. Сценарий меняет мир и закрывает клиент. Для сна добавьте `-PnightTest=true`, для экипировки `-PoutfitTest=true`. Проверьте разные координаты BED_OK, realSleep > 0, invalidSleep = 0, GEAR_TEST PASS и кадры клиента. Для маршрутов запустите сервер с `-PvillageSeed=1 -PvillageExplore=routes` и локальным файлом принятого EULA.
+
 ## Проверка стройки в Alpha 8
 
 На отдельном тестовом сервере используйте сид 1. Для каждого режима нужен новый тестовый мир. Задайте один режим параметром `-PvillageExplore`. Проверяйте строку `VILLAGE_RESULT` в журнале. Успешная сборка сама по себе не подтверждает результат игрового сценария.

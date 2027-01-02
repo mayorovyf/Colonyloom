@@ -34,7 +34,18 @@ public final class ResidentModel<T extends LivingEntity> extends HumanoidModel<T
 
     @Override
     public void setupAnim(T actor,float stride,float amount,float time,float yaw,float pitch) {
+        boolean right=actor.getMainArm()==net.minecraft.world.entity.HumanoidArm.RIGHT;
+        var main=actor.getMainHandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
+        var off=actor.getOffhandItem().isEmpty()?ArmPose.EMPTY:ArmPose.ITEM;
+        if (actor.isBlocking()) {
+            if (actor.getUsedItemHand()==net.minecraft.world.InteractionHand.OFF_HAND) off=ArmPose.BLOCK;
+            else main=ArmPose.BLOCK;
+        }
+        rightArmPose=right?main:off;
+        leftArmPose=right?off:main;
+        body.yRot=0;
         super.setupAnim(actor,stride,amount,time,yaw,pitch);
+        body.zRot=0;
         if (actor.isSleeping()) {
             body.xRot=body.yRot=0;
             head.xRot=0; head.yRot=0; head.zRot=.12f;
@@ -57,9 +68,15 @@ public final class ResidentModel<T extends LivingEntity> extends HumanoidModel<T
             active.xRot-=force*.22f;
             other.xRot-=force*.28f;
         } else {
-            rightArm.xRot=rightArm.xRot*.84f+breath;
-            leftArm.xRot=leftArm.xRot*.84f+breath;
-            body.xRot+=Math.min(.10f,amount*.10f);
+            float walk=Math.min(1,amount);
+            float roll=(float)Math.cos(stride*.6662f)*walk;
+            if (rightArmPose==ArmPose.EMPTY) rightArm.xRot=rightArm.xRot*.81f+breath;
+            if (leftArmPose==ArmPose.EMPTY) leftArm.xRot=leftArm.xRot*.81f+breath;
+            body.xRot=.065f*walk;
+            body.yRot=.075f*roll;
+            body.zRot=.024f*roll;
+            rightArm.z=5f*(float)Math.sin(body.yRot);
+            leftArm.z=-rightArm.z;
         }
     }
 

@@ -22,6 +22,7 @@ public final class SpeechBubbles {
     private SpeechBubbles() {}
 
     public static void render(LivingEntity entity, float partialTick, PoseStack poseStack, MultiBufferSource buffer, int packedLight) {
+        if (Minecraft.getInstance().screen instanceof colonyloom.minecraft.client.entity.CitizenInventoryScreen) return;
         String spec = ResidentVisuals.speech(entity.getId());
         if (spec == null || entity.isInvisible()) return;
         Minecraft minecraft = Minecraft.getInstance();

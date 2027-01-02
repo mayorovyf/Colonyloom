@@ -34,7 +34,11 @@ final class LifeMotion {
     static final double teen_pro_YT_ARRIVAL = 1.8D;
     static final double teen_pro_YT_COMPANY = 3.0D;
     static final double teen_pro_YT_PARTNER_RANGE = 48.0D;
-    static final double teen_pro_YT_SPEED = 0.8D;
+    static final double teen_pro_YT_SPEED = 1.0D;
+
+    static double pace(int id,double base) {
+        return base*(.96+.01*Math.floorMod(id,9));
+    }
     static final int teen_pro_YT_GROUNDING = 6;
     static final int teen_pro_YT_MAX_ENGAGED = 1200;
 
@@ -43,7 +47,7 @@ final class LifeMotion {
         long teen_pro_YT_nextPath;
         boolean teen_pro_YT_moving, teen_pro_YT_lying;
         WorldPosition teen_pro_YT_waypoint;
-        Activity strolling;
+        Activity strolling, travelling;
         long walkUntil;
         UUID teen_pro_YT_look;
         int teen_pro_YT_lookTicks;
@@ -190,6 +194,10 @@ final class LifeMotion {
 
     private void travel(UUID id, Mob mob, Engaged engaged, LifeState state, Activity activity, long tick) {
         stand(mob, engaged);
+        if (engaged.travelling!=activity) {
+            engaged.travelling=activity;
+            engaged.route.reset();
+        }
         WorldPosition target = activity.target();
         double reach = activity.activityId().equals("colonyloom:collect_drops")?1.0:teen_pro_YT_ARRIVAL;
         if (activity.partner()!=null && activity.activityId().equals("colonyloom:see_doctor")) {
@@ -215,8 +223,16 @@ final class LifeMotion {
         } else if (activity.partner() != null) {
             Entity partner = teen_pro_YT_service.entity(activity.partner());
             if (partner != null && partner.level() == mob.level() && distance(partner, target) <= teen_pro_YT_PARTNER_RANGE) {
-                target = position(partner);
-                reach = teen_pro_YT_COMPANY;
+                if (partner.distanceToSqr(mob)<=teen_pro_YT_COMPANY*teen_pro_YT_COMPANY
+                        && Math.abs(mob.getY()-partner.getY())<2 && mob.hasLineOfSight(partner)) {
+                    mob.getNavigation().stop();
+                    mob.getLookControl().setLookAt(partner,22,18);
+                    engaged.teen_pro_YT_moving=false;
+                    teen_pro_YT_service.controller().arrived(id);
+                    return;
+                }
+                target=position(partner);
+                reach=1.8;
             }
         }
         BlockPos destination = new BlockPos(target.x(), target.y(), target.z());
@@ -228,28 +244,35 @@ final class LifeMotion {
             teen_pro_YT_service.controller().arrived(id);
             return;
         }
-        engaged.teen_pro_YT_moving = engaged.route.follow(mob,destination,reach,teen_pro_YT_SPEED,tick,searches);
+        if (engaged.route.stalled() && teen_pro_YT_service.controller().unreachable(id,activity)) {
+            mob.getNavigation().stop();
+            engaged.teen_pro_YT_moving=false;
+            engaged.route.reset();
+            return;
+        }
+        engaged.teen_pro_YT_moving=engaged.route.follow(mob,destination,reach,pace(mob.getId(),teen_pro_YT_SPEED),tick,searches);
     }
 
     private void perform(Mob mob, Engaged engaged, LifeState state, Activity activity, ActivityDefinition definition, long tick) {
-        boolean sleeping=definition.purpose()==ActivityDefinition.Purpose.SLEEP;
-        boolean lie = sleeping || definition.pose() == ActivityDefinition.Pose.LIE;
-        if (lie) {
-            if (engaged.teen_pro_YT_moving) { mob.getNavigation().stop(); engaged.teen_pro_YT_moving = false; }
-            if (sleeping && mob.getSleepingPos().isEmpty()) {
-                var place=activity.target();
-                var bed=new BlockPos(place.x(),place.y(),place.z());
-                if (mob.level().isLoaded(bed) && bed.distToCenterSqr(mob.position())<6.25) {
-                    var bs=mob.level().getBlockState(bed);
-                    if (bs.getBlock() instanceof net.minecraft.world.level.block.BedBlock
-                            && !bs.getValue(net.minecraft.world.level.block.BedBlock.OCCUPIED)
-                            && !mob.level().getBlockState(bed.above()).isSolid()) {
-                        mob.startSleeping(bed);
-                    }
+        if (definition.place()==Place.BED && definition.pose()==ActivityDefinition.Pose.LIE) {
+            var place=activity.target();
+            var bed=new BlockPos(place.x(),place.y(),place.z());
+            var level=(ServerLevel)mob.level();
+            boolean same=level.dimension().location().toString().equals(place.dimension());
+            if (same && mob.isSleeping() && mob.getSleepingPos().filter(bed::equals).isPresent()
+                    && LifePlaces.bedReady(level,bed,true)) return;
+            stand(mob,engaged);
+            if (same && distance(mob,place)<=teen_pro_YT_ARRIVAL && Math.abs(mob.getY()-place.y())<2
+                    && LifePlaces.bedReady(level,bed,false) && ResidentRoute.clear(mob,bed,mob.getEyePosition())) {
+                mob.getNavigation().stop();
+                engaged.teen_pro_YT_moving=false;
+                mob.startSleeping(bed);
+                if (mob.getSleepingPos().filter(bed::equals).isPresent()) {
+                    engaged.teen_pro_YT_lying=true;
+                    return;
                 }
             }
-            if (mob.getPose() != Pose.SLEEPING) mob.setPose(Pose.SLEEPING);
-            engaged.teen_pro_YT_lying = true;
+            teen_pro_YT_service.controller().interrupt(state.citizenId());
             return;
         }
         stand(mob, engaged);
@@ -264,18 +287,24 @@ final class LifeMotion {
             if (exact && near!=null && Math.hypot(near.getX()+.5-mob.getX(),near.getZ()+.5-mob.getZ())<.74) return;
             if (near != null && (near.distToCenterSqr(mob.getX(), mob.getY(), mob.getZ()) > reach * reach
                     || site && !ResidentRoute.clear(mob,near,mob.getEyePosition())))
-                engaged.teen_pro_YT_moving = engaged.route.follow(mob,near,reach,site ? 0.95D : 0.85D,tick,searches);
+                engaged.teen_pro_YT_moving = engaged.route.follow(mob,near,reach,pace(mob.getId(),site?1.09:1.04),tick,searches);
             return;
         }
         if ((definition.place() == Place.WANDER || definition.place() == Place.AWAY) && activity.remaining() > 200) {
             if (engaged.strolling!=activity) {
                 engaged.strolling=activity;
+                engaged.route.reset();
                 engaged.teen_pro_YT_waypoint=null;
-                engaged.teen_pro_YT_nextPath=tick;
+                engaged.teen_pro_YT_nextPath=tick+18+Math.floorMod(mob.getId(),22);
+                if (engaged.teen_pro_YT_moving) mob.getNavigation().stop();
+                engaged.teen_pro_YT_moving=false;
             }
             if (tick<engaged.teen_pro_YT_nextPath) return;
             WorldPosition waypoint = engaged.teen_pro_YT_waypoint;
-            if (waypoint!=null && distance(mob,waypoint)<=teen_pro_YT_ARRIVAL) {
+            if (waypoint!=null && (distance(mob,waypoint)<=teen_pro_YT_ARRIVAL || engaged.route.stalled())) {
+                if (engaged.teen_pro_YT_moving) mob.getNavigation().stop();
+                engaged.teen_pro_YT_moving=false;
+                engaged.route.reset();
                 engaged.teen_pro_YT_waypoint=null;
                 engaged.teen_pro_YT_nextPath=tick+15+teen_pro_YT_random.nextInt(30);
                 return;
@@ -289,7 +318,7 @@ final class LifeMotion {
             engaged.teen_pro_YT_nextPath=tick+9+Math.floorMod(mob.getId(),7);
             if (waypoint!=null)
                 engaged.teen_pro_YT_moving=engaged.route.follow(mob,new BlockPos(waypoint.x(),waypoint.y(),waypoint.z()),
-                        teen_pro_YT_ARRIVAL,0.79D,tick,searches);
+                        teen_pro_YT_ARRIVAL,pace(mob.getId(),.94),tick,searches);
             return;
         }
         if (engaged.teen_pro_YT_moving && mob.getNavigation().isDone()) engaged.teen_pro_YT_moving = false;
@@ -309,8 +338,11 @@ final class LifeMotion {
         switch (animation) {
             case LOOK_UP -> mob.getLookControl().setLookAt(x, mob.getEyeY() + 5.0D, z);
             case LOOK_AROUND -> {
-                if (tick % 40 == 0) mob.setYRot(mob.getYRot() + (teen_pro_YT_random.nextFloat() - 0.5F) * 140.0F);
-                mob.getLookControl().setLookAt(x, mob.getEyeY(), z);
+                if (mob.getNavigation().isDone() && (tick+mob.getId())%45==0) {
+                    double gaze=yaw+(teen_pro_YT_random.nextDouble()-.5)*1.6;
+                    mob.getLookControl().setLookAt(mob.getX()-Math.sin(gaze)*ahead,mob.getEyeY(),
+                            mob.getZ()+Math.cos(gaze)*ahead,12f,12f);
+                }
             }
             case SWING -> { if (tick % 25 == 0) mob.swing(InteractionHand.MAIN_HAND); }
             case JUMP -> { if (mob.onGround() && tick % 16 == 0) mob.getJumpControl().jump(); }

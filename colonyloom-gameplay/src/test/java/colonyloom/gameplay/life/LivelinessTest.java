@@ -73,7 +73,7 @@ final class LivelinessTest {
         assertEquals(hers, eva.life().activity().target());
         assertEquals(beside, brain.resolve(adam, sleep, colony).position(), "then the bed next to hers");
         kit.teen_pro_YT_port.teen_pro_YT_places.put(ActivityDefinition.Place.BED, List.of(own, hers));
-        assertEquals(pos(41, 40), brain.resolve(adam, sleep, colony).position(), "or the floor beside her");
+        assertEquals(own, brain.resolve(adam, sleep, colony).position(), "use another bed, never the floor beside her");
     }
 
     @Test void outbreaksBringOnlyCommunityDiseasesThePatientCanHave() {

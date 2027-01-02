@@ -8,7 +8,6 @@ import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.ContainerHelper;
 import net.minecraft.world.SimpleContainer;
-import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.PathfinderMob;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
@@ -67,6 +66,10 @@ public final class CitizenEntity extends PathfinderMob {
                 .add(Attributes.MOVEMENT_SPEED, 0.25D)
                 .add(Attributes.FOLLOW_RANGE, 32.0D)
                 .add(Attributes.STEP_HEIGHT, 1.0D);
+    }
+
+    @Override protected net.minecraft.world.entity.ai.navigation.PathNavigation createNavigation(Level level) {
+        return new ResidentNavigation(this,level);
     }
 
     @Override
@@ -161,10 +164,7 @@ public final class CitizenEntity extends PathfinderMob {
         if (!canOpenInventory(player) || !authorization.test(player)) {
             return false;
         }
-        return player.openMenu(new SimpleMenuProvider(
-                (containerId, playerInventory, menuPlayer) ->
-                        new CitizenInventoryMenu(containerId, playerInventory, this, authorization),
-                net.minecraft.network.chat.Component.literal("Ряд 5 • Шлем, грудь, ноги, обувь"))).isPresent();
+        return CitizenInventoryMenu.open(player,this,authorization);
     }
 
     boolean canOpenInventory(ServerPlayer player) {
